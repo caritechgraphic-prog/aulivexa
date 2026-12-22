@@ -1,0 +1,63 @@
+<?php
+
+namespace App\Modules\Communication\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class Message extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'tenant_id',
+        'sender_id',
+        'recipient_id',
+        'subject',
+        'body',
+        'read_at',
+        'parent_id',
+        'attachments',
+        'settings',
+    ];
+
+    protected $casts = [
+        'read_at' => 'datetime',
+        'attachments' => 'array',
+        'settings' => 'array',
+    ];
+
+    public function sender(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\User::class, 'sender_id');
+    }
+
+    public function recipient(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\User::class, 'recipient_id');
+    }
+
+    public function parent(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'parent_id');
+    }
+
+    public function replies(): HasMany
+    {
+        return $this->hasMany(self::class, 'parent_id');
+    }
+
+    public function markAsRead(): void
+    {
+        if (!$this->read_at) {
+            $this->update(['read_at' => now()]);
+        }
+    }
+
+    public function isRead(): bool
+    {
+        return $this->read_at !== null;
+    }
+}
