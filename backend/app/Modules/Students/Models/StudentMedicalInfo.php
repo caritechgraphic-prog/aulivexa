@@ -3,12 +3,17 @@
 namespace App\Modules\Students\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Modules\Core\Concerns\ReleasesUniqueFields;
+use App\Modules\Core\Concerns\BelongsToTenant;
+use App\Modules\Core\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class StudentMedicalInfo extends Model
 {
-    use HasFactory;
+    use HasFactory, HasUuids, SoftDeletes, ReleasesUniqueFields, BelongsToTenant;
 
     protected $fillable = [
         "tenant_id",
@@ -39,7 +44,7 @@ class StudentMedicalInfo extends Model
         "chronic_conditions" => "array",
         "disabilities" => "array",
         "vaccination_status" => "boolean",
-        "last_checkup" => "date",
+        "last_checkup" => DateOnly::class,
         "settings" => "array",
     ];
 

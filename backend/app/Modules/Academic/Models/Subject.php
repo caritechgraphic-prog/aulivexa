@@ -3,14 +3,19 @@
 namespace App\Modules\Academic\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Modules\Core\Concerns\ReleasesUniqueFields;
+use App\Modules\Core\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 
 class Subject extends Model
 {
-    use HasFactory;
+    use HasFactory, HasUuids, SoftDeletes, ReleasesUniqueFields, BelongsToTenant;
 
     protected $fillable = [
         "tenant_id",
+        "education_level_id",
         "name",
         "slug",
         "code",
@@ -28,6 +33,11 @@ class Subject extends Model
         "settings" => "array",
     ];
 
+    public function educationLevel()
+    {
+        return $this->belongsTo(EducationLevel::class);
+    }
+
     public function curriculumItems()
     {
         return $this->hasMany(CurriculumItem::class);
@@ -40,7 +50,7 @@ class Subject extends Model
 
     public function teachingAssignments()
     {
-        return $this->hasMany(TeachingAssignment::class);
+        return $this->hasManyThrough(TeachingAssignment::class, CourseOffering::class);
     }
 }
 

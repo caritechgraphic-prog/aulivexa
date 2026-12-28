@@ -128,6 +128,7 @@ export interface Invoice {
   subscription?: {
     id: string;
     plan?: Plan;
+    tenant?: { id: string; name: string };
   };
   tenant?: {
     id: string;

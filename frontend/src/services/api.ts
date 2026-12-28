@@ -6,10 +6,11 @@ export const api = axios.create({
     "Content-Type": "application/json",
     Accept: "application/json",
   },
-  withCredentials: true,
 });
 
-// Interceptor para adicionar token
+/** Disparado quando a sessão expira, para o AuthContext voltar ao login. */
+export const SESSION_EXPIRED = "aulivexa:session-expired";
+
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem("token");
   if (token) {
@@ -22,20 +23,17 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Interceptor para tratamento de erros
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    // Um 401 no próprio login significa credenciais erradas, não sessão expirada.
+    if (error.response?.status === 401 && !error.config?.url?.includes("/auth/login")) {
       localStorage.removeItem("token");
       localStorage.removeItem("currentTenantId");
-      delete api.defaults.headers.common["Authorization"];
-      delete api.defaults.headers.common["X-Tenant-ID"];
-      window.location.href = "/login";
+      window.dispatchEvent(new Event(SESSION_EXPIRED));
     }
     return Promise.reject(error);
   }
 );
 
 export default api;
-

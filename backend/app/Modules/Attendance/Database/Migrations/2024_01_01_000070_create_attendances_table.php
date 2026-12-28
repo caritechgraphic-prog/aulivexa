@@ -29,7 +29,6 @@ return new class extends Migration
             $table->text("notes")->nullable();
             $table->json("settings")->nullable();
             $table->timestamps();
-            $table->softDeletes();
 
             $table->unique(["tenant_id", "academic_enrollment_id", "course_offering_id", "date"]);
             $table->index(["tenant_id", "date"]);

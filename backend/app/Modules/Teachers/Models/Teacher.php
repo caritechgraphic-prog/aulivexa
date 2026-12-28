@@ -3,6 +3,11 @@
 namespace App\Modules\Teachers\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Modules\Core\Concerns\ReleasesUniqueFields;
+use App\Modules\Core\Concerns\BelongsToTenant;
+use App\Modules\Core\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -10,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Teacher extends Model
 {
-    use HasFactory;
+    use HasFactory, HasUuids, SoftDeletes, ReleasesUniqueFields, BelongsToTenant;
 
     protected $fillable = [
         "tenant_id",
@@ -20,7 +25,9 @@ class Teacher extends Model
         "hire_date",
         "contract_type", // full_time, part_time, contractor, substitute
         "status", // active, inactive, on_leave, terminated
+        "qualification",
         "specialization",
+        "department",
         "qualifications", // JSON array of degrees/certifications
         "subjects", // JSON array of subject IDs they can teach
         "education_levels", // JSON array of education level IDs they can teach
@@ -34,14 +41,17 @@ class Teacher extends Model
         "settings",
     ];
 
+    // Dados salariais e bancários não são expostos nas listagens.
+    protected $hidden = ["bank_account", "hourly_rate", "monthly_salary"];
+
     protected $casts = [
-        "hire_date" => "date",
+        "hire_date" => DateOnly::class,
         "qualifications" => "array",
         "subjects" => "array",
         "education_levels" => "array",
         "max_hours_per_week" => "integer",
-        "hourly_rate" => "decimal:2",
-        "monthly_salary" => "decimal:2",
+        "hourly_rate" => "float",
+        "monthly_salary" => "float",
         "bank_account" => "array",
         "settings" => "array",
     ];
@@ -63,27 +73,27 @@ class Teacher extends Model
 
     public function teachingAssignments(): HasMany
     {
-        return $this->hasMany(\App\Modules\Academic\Models\TeachingAssignment::class, "teacher_id");
+        return $this->hasMany(\App\Modules\Academic\Models\TeachingAssignment::class, "teacher_id", "user_id");
     }
 
     public function classGroups(): HasMany
     {
-        return $this->hasMany(\App\Modules\Academic\Models\ClassGroup::class, "teacher_id");
+        return $this->hasMany(\App\Modules\Academic\Models\ClassGroup::class, "teacher_id", "user_id");
     }
 
     public function courseOfferings(): HasMany
     {
-        return $this->hasMany(\App\Modules\Academic\Models\CourseOffering::class, "teacher_id");
+        return $this->hasMany(\App\Modules\Academic\Models\CourseOffering::class, "teacher_id", "user_id");
     }
 
     public function timetables(): HasMany
     {
-        return $this->hasMany(\App\Modules\Academic\Models\Timetable::class, "teacher_id");
+        return $this->hasMany(\App\Modules\Timetables\Models\Timetable::class, "teacher_id", "user_id");
     }
 
     public function attendances(): HasMany
     {
-        return $this->hasMany(\App\Modules\Attendance\Models\Attendance::class, "teacher_id");
+        return $this->hasMany(\App\Modules\Attendance\Models\Attendance::class, "teacher_id", "user_id");
     }
 
     public function leaves(): HasMany

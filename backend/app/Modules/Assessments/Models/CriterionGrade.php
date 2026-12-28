@@ -3,12 +3,14 @@
 namespace App\Modules\Assessments\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use App\Modules\Core\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class CriterionGrade extends Model
 {
-    use HasFactory;
+    use HasFactory, HasUuids, BelongsToTenant;
 
     protected $fillable = [
         "tenant_id",
@@ -19,7 +21,7 @@ class CriterionGrade extends Model
     ];
 
     protected $casts = [
-        "score" => "decimal:2",
+        "score" => "float",
     ];
 
     public function criterion(): BelongsTo

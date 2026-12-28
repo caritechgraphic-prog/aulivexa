@@ -6,6 +6,7 @@ use App\Modules\Communication\Models\Notification;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Validator;
+use App\Modules\Core\Support\TenantContext;
 use App\Http\Controllers\Controller;
 
 class NotificationController extends Controller
@@ -27,7 +28,6 @@ class NotificationController extends Controller
         }
 
         $query = Notification::query()
-            ->where('tenant_id', $request->user()->tenant_id)
             ->where('user_id', $request->user()->id)
             ->orderBy('created_at', 'desc');
 
@@ -55,7 +55,7 @@ class NotificationController extends Controller
 
     public function show(Request $request, string $id): JsonResponse
     {
-        $notification = Notification::where('tenant_id', $request->user()->tenant_id)
+        $notification = Notification::query()
             ->where('user_id', $request->user()->id)
             ->findOrFail($id);
 
@@ -64,7 +64,7 @@ class NotificationController extends Controller
 
     public function markAsRead(Request $request, string $id): JsonResponse
     {
-        $notification = Notification::where('tenant_id', $request->user()->tenant_id)
+        $notification = Notification::query()
             ->where('user_id', $request->user()->id)
             ->findOrFail($id);
 
@@ -75,7 +75,7 @@ class NotificationController extends Controller
 
     public function markAllAsRead(Request $request): JsonResponse
     {
-        Notification::where('tenant_id', $request->user()->tenant_id)
+        Notification::query()
             ->where('user_id', $request->user()->id)
             ->whereNull('read_at')
             ->update(['read_at' => now()]);
@@ -85,7 +85,7 @@ class NotificationController extends Controller
 
     public function unreadCount(Request $request): JsonResponse
     {
-        $count = Notification::where('tenant_id', $request->user()->tenant_id)
+        $count = Notification::query()
             ->where('user_id', $request->user()->id)
             ->whereNull('read_at')
             ->count();
@@ -95,7 +95,7 @@ class NotificationController extends Controller
 
     public function destroy(Request $request, string $id): JsonResponse
     {
-        $notification = Notification::where('tenant_id', $request->user()->tenant_id)
+        $notification = Notification::query()
             ->where('user_id', $request->user()->id)
             ->findOrFail($id);
 

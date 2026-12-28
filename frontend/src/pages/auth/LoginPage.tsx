@@ -1,14 +1,14 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useAuth } from "@/contexts/AuthContext";
-import { api } from "@/services/api";
+import { apiError } from "@/lib/resource";
 
 const loginSchema = z.object({
-  email: z.string().email("Email inv�lido"),
-  password: z.string().min(6, "Senha deve ter pelo menos 6 caracteres"),
+  email: z.string().email("Email inválido"),
+  password: z.string().min(1, "Informe a senha"),
   remember: z.boolean().optional(),
 });
 
@@ -38,26 +38,31 @@ export function LoginPage() {
     try {
       await login(data.email, data.password, data.remember);
       navigate("/dashboard");
-    } catch (err: any) {
-      setError(err.response?.data?.message || "Erro ao fazer login");
+    } catch (err) {
+      setError(apiError(err));
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen grid bg-white lg:grid-cols-2">
+      <div className="hidden flex-col justify-between bg-navy-900 p-12 text-white lg:flex">
+        <p className="flex items-center gap-3 text-xl font-bold tracking-wide">
+          <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary-600"><i className="fas fa-graduation-cap" /></span>AULIVEXA
+        </p>
+        <div>
+          <p className="max-w-md text-4xl font-semibold leading-tight">Educação conectada. Gestão inteligente.</p>
+          <p className="mt-4 max-w-md text-slate-300">Alunos, turmas, horários, avaliações e finanças da sua escola num só lugar.</p>
+        </div>
+        <p className="text-sm text-slate-400">Desenvolvido para instituições de ensino</p>
+      </div>
+      <div className="flex items-center justify-center px-4 py-12 sm:px-8">
       <div className="max-w-md w-full space-y-8">
         <div>
-          <div className="mx-auto h-12 w-12 bg-primary-600 rounded-xl flex items-center justify-center">
-            <span className="text-white text-xl font-bold">A</span>
-          </div>
-          <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900">
-            AULIVEXA
-          </h2>
-          <p className="mt-2 text-center text-sm text-gray-600">
-            Educa��o conectada. Gest�o inteligente.
-          </p>
+          <p className="mb-6 text-lg font-bold tracking-wide text-primary-700 lg:hidden">AULIVEXA</p>
+          <h1 className="text-3xl font-semibold text-slate-900">Entrar</h1>
+          <p className="mt-2 text-sm text-slate-600">Use a conta fornecida pela sua instituição.</p>
         </div>
 
         <form className="mt-8 space-y-6" onSubmit={handleSubmit(onSubmit)}>
@@ -120,9 +125,9 @@ export function LoginPage() {
               </div>
 
               <div className="text-sm">
-                <a href="#" className="font-medium text-primary-600 hover:text-primary-500">
+                <Link to="/forgot-password" className="font-medium text-primary-600 hover:text-primary-500">
                   Esqueceu a senha?
-                </a>
+                </Link>
               </div>
             </div>
           </div>
@@ -144,10 +149,7 @@ export function LoginPage() {
             </button>
           </div>
         </form>
-
-        <div className="text-center text-sm text-gray-500">
-          <p>Desenvolvido para institui��es de ensino</p>
-        </div>
+      </div>
       </div>
     </div>
   );

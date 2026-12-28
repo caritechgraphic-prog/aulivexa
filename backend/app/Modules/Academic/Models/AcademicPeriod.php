@@ -3,11 +3,16 @@
 namespace App\Modules\Academic\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Modules\Core\Concerns\ReleasesUniqueFields;
+use App\Modules\Core\Concerns\BelongsToTenant;
+use App\Modules\Core\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
 
 class AcademicPeriod extends Model
 {
-    use HasFactory;
+    use HasFactory, HasUuids, SoftDeletes, ReleasesUniqueFields, BelongsToTenant;
 
     protected $fillable = [
         "tenant_id",
@@ -23,8 +28,8 @@ class AcademicPeriod extends Model
     ];
 
     protected $casts = [
-        "start_date" => "date",
-        "end_date" => "date",
+        "start_date" => DateOnly::class,
+        "end_date" => DateOnly::class,
         "is_current" => "boolean",
         "is_grading_period" => "boolean",
         "settings" => "array",

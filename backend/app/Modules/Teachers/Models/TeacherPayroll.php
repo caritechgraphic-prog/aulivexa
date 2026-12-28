@@ -3,12 +3,18 @@
 namespace App\Modules\Teachers\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Modules\Core\Concerns\ReleasesUniqueFields;
+use App\Modules\Core\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class TeacherPayroll extends Model
 {
-    use HasFactory;
+    use HasFactory, HasUuids, SoftDeletes, ReleasesUniqueFields, BelongsToTenant;
+
+    protected $table = "teacher_payroll";
 
     protected $fillable = [
         "tenant_id",
@@ -33,13 +39,13 @@ class TeacherPayroll extends Model
     protected $casts = [
         "month" => "integer",
         "year" => "integer",
-        "base_salary" => "decimal:2",
-        "hours_worked" => "decimal:2",
-        "hourly_overtime" => "decimal:2",
-        "overtime_pay" => "decimal:2",
-        "bonuses" => "decimal:2",
-        "deductions" => "decimal:2",
-        "net_pay" => "decimal:2",
+        "base_salary" => "float",
+        "hours_worked" => "float",
+        "hourly_overtime" => "float",
+        "overtime_pay" => "float",
+        "bonuses" => "float",
+        "deductions" => "float",
+        "net_pay" => "float",
         "paid_at" => "datetime",
         "settings" => "array",
     ];

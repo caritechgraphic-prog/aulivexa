@@ -4,7 +4,7 @@ use Illuminate\Support\Str;
 
 return [
 
-    "default" => env("DB_CONNECTION", "pgsql"),
+    "default" => env("DB_CONNECTION", "sqlite"),
 
     "connections" => [
 
@@ -14,6 +14,10 @@ return [
             "database" => env("DB_DATABASE", database_path("database.sqlite")),
             "prefix" => "",
             "foreign_key_constraints" => env("DB_FOREIGN_KEYS", true),
+            "busy_timeout" => 5000,
+            // WAL evita uma sincronização completa do disco em cada escrita.
+            "journal_mode" => env("DB_JOURNAL_MODE", "WAL"),
+            "synchronous" => env("DB_SYNCHRONOUS", "NORMAL"),
         ],
 
         "pgsql" => [
@@ -32,18 +36,11 @@ return [
         ],
 
         "tenant" => [
-            "driver" => "pgsql",
+            "driver" => "sqlite",
             "url" => env("DATABASE_URL"),
-            "host" => env("DB_HOST", "127.0.0.1"),
-            "port" => env("DB_PORT", "5432"),
-            "database" => env("DB_DATABASE", "aulivexa"),
-            "username" => env("DB_USERNAME", "postgres"),
-            "password" => env("DB_PASSWORD", ""),
-            "charset" => "utf8",
+            "database" => database_path("tenant.sqlite"),
             "prefix" => "",
-            "prefix_indexes" => true,
-            "search_path" => "public",
-            "sslmode" => "prefer",
+            "foreign_key_constraints" => env("DB_FOREIGN_KEYS", true),
         ],
 
     ],

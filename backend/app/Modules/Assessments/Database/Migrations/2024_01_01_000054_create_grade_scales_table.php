@@ -18,7 +18,6 @@ return new class extends Migration
             $table->decimal("max_score", 5, 2);
             $table->string("letter_grade");
             $table->decimal("grade_point", 5, 2);
-            $table->text("description")->nullable();
             $table->string("color")->nullable();
             $table->boolean("is_default")->default(false);
             $table->json("settings")->nullable();

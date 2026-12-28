@@ -3,17 +3,21 @@
 namespace App\Modules\Students\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Modules\Core\Concerns\ReleasesUniqueFields;
+use App\Modules\Core\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Guardian extends Model
 {
-    use HasFactory;
+    use HasFactory, HasUuids, SoftDeletes, ReleasesUniqueFields, BelongsToTenant;
 
     protected $fillable = [
         "tenant_id",
         "student_id",
-        "user_id", // opcional - se o respons·vel tambÈm for usu·rio do sistema
+        "user_id", // opcional - se o respons√°vel tamb√©m for usu√°rio do sistema
         "name",
         "email",
         "phone",
@@ -21,8 +25,8 @@ class Guardian extends Model
         "document_type", // CPF, BI, Passport
         "document_number",
         "relationship", // father, mother, guardian, other
-        "is_primary", // respons·vel principal
-        "is_financial_responsible", // respons·vel financeiro
+        "is_primary", // respons√°vel principal
+        "is_financial_responsible", // respons√°vel financeiro
         "receives_notifications",
         "address",
         "profession",

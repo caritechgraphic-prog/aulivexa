@@ -22,7 +22,7 @@ return new class extends Migration
             $table->string("type"); // test, exam, assignment, project, presentation, participation, other
             $table->text("description")->nullable();
             $table->decimal("max_score", 5, 2)->default(100);
-            $table->decimal("weight", 5, 2)->default(100); // peso na média final (0-100)
+            $table->decimal("weight", 5, 2)->default(100); // peso na mÃ©dia final (0-100)
             $table->date("date");
             $table->time("start_time")->nullable();
             $table->time("end_time")->nullable();

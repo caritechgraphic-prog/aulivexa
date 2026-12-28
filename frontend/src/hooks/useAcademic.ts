@@ -54,7 +54,7 @@
    main_teacher_id?: string;
    capacity: number;
    room?: string;
-   schedule?: Record<string, any>;
+   schedule?: Record<string, unknown>;
    is_active: boolean;
    tenant_id: string;
    branch_id?: string;
@@ -282,7 +282,7 @@
    teacher_id?: string;
    academic_period_id?: string;
  }) {
-   return useQuery<PaginatedResponse<any>>({
+   return useQuery<PaginatedResponse<unknown>>({
      queryKey: ['course-offerings', params],
      queryFn: async () => {
        const searchParams = new URLSearchParams();

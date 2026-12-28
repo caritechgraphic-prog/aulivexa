@@ -9,7 +9,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table("expenses", function (Blueprint $table) {
-            $table->uuid("user_id")->nullable()->after("expense_category_id");
+            $table->uuid("user_id")->nullable()->after("category_id");
             $table->foreign("user_id")->references("id")->on("users")->onDelete("cascade");
         });
     }

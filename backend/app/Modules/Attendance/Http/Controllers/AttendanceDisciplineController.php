@@ -3,10 +3,11 @@
 namespace App\Modules\Attendance\Http\Controllers;
 
 use App\Modules\Attendance\Models\AttendanceDiscipline;
-use App\Models\User;
+use App\Modules\Students\Support\StudentVisibility;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Validator;
+use App\Modules\Core\Support\TenantContext;
 use App\Http\Controllers\Controller;
 
 class AttendanceDisciplineController extends Controller
@@ -14,7 +15,7 @@ class AttendanceDisciplineController extends Controller
     public function index(Request $request): JsonResponse
     {
         $validator = Validator::make($request->all(), [
-            'student_id' => 'sometimes|uuid|exists:users,id',
+            'student_id' => 'sometimes|uuid|tenant_exists:students',
             'type' => 'sometimes|in:warning,detention,suspension,expulsion,other',
             'severity' => 'sometimes|in:low,medium,high,critical',
             'date_from' => 'sometimes|date',
@@ -25,14 +26,15 @@ class AttendanceDisciplineController extends Controller
 
         if ($validator->fails()) {
             return response()->json([
-                'message' => 'Parametros invalidos',
+                'message' => 'Parâmetros inválidos',
                 'errors' => $validator->errors(),
             ], 422);
         }
 
         $query = AttendanceDiscipline::query()
-            ->with(['student', 'reportedBy', 'resolvedBy'])
-            ->where('tenant_id', $request->user()->tenant_id);
+            ->with(['student', 'reportedByUser:id,name', 'resolvedByUser:id,name']);
+
+        StudentVisibility::apply($query, $request->user());
 
         if ($request->student_id) {
             $query->where('student_id', $request->student_id);
@@ -71,7 +73,7 @@ class AttendanceDisciplineController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validator = Validator::make($request->all(), [
-            'student_id' => 'required|uuid|exists:users,id',
+            'student_id' => 'required|uuid|tenant_exists:students',
             'date' => 'required|date',
             'type' => 'required|in:warning,detention,suspension,expulsion,other',
             'severity' => 'required|in:low,medium,high,critical',
@@ -85,13 +87,13 @@ class AttendanceDisciplineController extends Controller
 
         if ($validator->fails()) {
             return response()->json([
-                'message' => 'Dados invalidos',
+                'message' => 'Dados inválidos',
                 'errors' => $validator->errors(),
             ], 422);
         }
 
         $discipline = AttendanceDiscipline::create([
-            'tenant_id' => $request->user()->tenant_id,
+            'tenant_id' => TenantContext::id(),
             'student_id' => $request->student_id,
             'reported_by' => $request->user()->id,
             'date' => $request->date,
@@ -105,13 +107,13 @@ class AttendanceDisciplineController extends Controller
             'notes' => $request->notes,
         ]);
 
-        return response()->json($discipline->load(['student', 'reportedBy']), 201);
+        return response()->json($discipline->load(['student', 'reportedByUser:id,name']), 201);
     }
 
     public function show(Request $request, string $id): JsonResponse
     {
-        $discipline = AttendanceDiscipline::where('tenant_id', $request->user()->tenant_id)
-            ->with(['student', 'reportedBy', 'resolvedBy'])
+        $discipline = StudentVisibility::apply(AttendanceDiscipline::query(), $request->user())
+            ->with(['student', 'reportedByUser:id,name', 'resolvedByUser:id,name'])
             ->findOrFail($id);
 
         return response()->json($discipline);
@@ -119,7 +121,7 @@ class AttendanceDisciplineController extends Controller
 
     public function update(Request $request, string $id): JsonResponse
     {
-        $discipline = AttendanceDiscipline::where('tenant_id', $request->user()->tenant_id)->findOrFail($id);
+        $discipline = AttendanceDiscipline::query()->findOrFail($id);
 
         $validator = Validator::make($request->all(), [
             'type' => 'sometimes|in:warning,detention,suspension,expulsion,other',
@@ -134,7 +136,7 @@ class AttendanceDisciplineController extends Controller
 
         if ($validator->fails()) {
             return response()->json([
-                'message' => 'Dados invalidos',
+                'message' => 'Dados inválidos',
                 'errors' => $validator->errors(),
             ], 422);
         }
@@ -150,12 +152,12 @@ class AttendanceDisciplineController extends Controller
             'notes',
         ]));
 
-        return response()->json($discipline->load(['student', 'reportedBy', 'resolvedBy']));
+        return response()->json($discipline->load(['student', 'reportedByUser:id,name', 'resolvedByUser:id,name']));
     }
 
     public function resolve(Request $request, string $id): JsonResponse
     {
-        $discipline = AttendanceDiscipline::where('tenant_id', $request->user()->tenant_id)->findOrFail($id);
+        $discipline = AttendanceDiscipline::query()->findOrFail($id);
 
         $validator = Validator::make($request->all(), [
             'action_taken' => 'required|string',
@@ -164,7 +166,7 @@ class AttendanceDisciplineController extends Controller
 
         if ($validator->fails()) {
             return response()->json([
-                'message' => 'Dados invalidos',
+                'message' => 'Dados inválidos',
                 'errors' => $validator->errors(),
             ], 422);
         }
@@ -173,15 +175,15 @@ class AttendanceDisciplineController extends Controller
             'action_taken' => $request->action_taken,
             'resolved_by' => $request->user()->id,
             'resolved_at' => now(),
-            'notes' => $request->notes,
+            'notes' => $request->notes ?? $discipline->notes,
         ]);
 
-        return response()->json($discipline->load(['student', 'reportedBy', 'resolvedBy']));
+        return response()->json($discipline->load(['student', 'reportedByUser:id,name', 'resolvedByUser:id,name']));
     }
 
     public function destroy(Request $request, string $id): JsonResponse
     {
-        $discipline = AttendanceDiscipline::where('tenant_id', $request->user()->tenant_id)->findOrFail($id);
+        $discipline = AttendanceDiscipline::query()->findOrFail($id);
         $discipline->delete();
 
         return response()->json(['message' => 'Registro disciplinar removido com sucesso']);

@@ -28,7 +28,6 @@ return new class extends Migration
             $table->boolean("is_final")->default(false);
             $table->json("settings")->nullable();
             $table->timestamps();
-            $table->softDeletes();
 
             $table->unique(["tenant_id", "academic_enrollment_id", "assessment_id"]);
         });

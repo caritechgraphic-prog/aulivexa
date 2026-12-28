@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useInvoices, useInvoice, useMarkInvoiceAsPaid, type Invoice } from "@/hooks/useFinance";
+import { useInvoices, useMarkInvoiceAsPaid, type Invoice } from "@/hooks/useFinance";
 
 export function InvoicesTab() {
   const [search, setSearch] = useState("");
@@ -8,7 +8,7 @@ export function InvoicesTab() {
   const [showModal, setShowModal] = useState(false);
   const [viewingInvoice, setViewingInvoice] = useState<Invoice | null>(null);
 
-  const { data, isLoading, refetch } = useInvoices({
+  const { data, refetch } = useInvoices({
     page: currentPage,
     per_page: 15,
     status: statusFilter,

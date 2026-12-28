@@ -1,4 +1,4 @@
- <?php
+<?php
  
  return [
  
@@ -9,6 +9,8 @@
      "debug" => (bool) env("APP_DEBUG", false),
  
      "url" => env("APP_URL", "http://localhost"),
+
+     "frontend_url" => env("FRONTEND_URL", "http://localhost:5173"),
  
      "asset_url" => env("ASSET_URL"),
  
@@ -56,7 +58,7 @@
  
          Laravel\Sanctum\SanctumServiceProvider::class,
          Spatie\Permission\PermissionServiceProvider::class,
-         Spatie\Multitenancy\MultitenancyServiceProvider::class,
+         Stancl\Tenancy\TenancyServiceProvider::class,
          Spatie\Activitylog\ActivitylogServiceProvider::class,
          Spatie\QueryBuilder\QueryBuilderServiceProvider::class,
          Spatie\LaravelData\LaravelDataServiceProvider::class,

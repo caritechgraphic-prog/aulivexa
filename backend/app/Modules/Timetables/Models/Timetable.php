@@ -3,12 +3,18 @@
 namespace App\Modules\Timetables\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Modules\Core\Concerns\ReleasesUniqueFields;
+use App\Modules\Core\Concerns\BelongsToTenant;
+use App\Modules\Core\Casts\DateOnly;
+use App\Modules\Core\Casts\TimeOnly;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Timetable extends Model
 {
-    use HasFactory;
+    use HasFactory, HasUuids, SoftDeletes, ReleasesUniqueFields, BelongsToTenant;
 
     protected $fillable = [
         'tenant_id',
@@ -27,10 +33,10 @@ class Timetable extends Model
     ];
 
     protected $casts = [
-        'start_time' => 'datetime:H:i',
-        'end_time' => 'datetime:H:i',
-        'effective_from' => 'date',
-        'effective_until' => 'date',
+        'start_time' => TimeOnly::class,
+        'end_time' => TimeOnly::class,
+        'effective_from' => DateOnly::class,
+        'effective_until' => DateOnly::class,
         'is_recurring' => 'boolean',
         'settings' => 'array',
     ];

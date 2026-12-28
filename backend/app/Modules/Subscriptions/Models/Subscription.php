@@ -3,13 +3,18 @@
 namespace App\Modules\Subscriptions\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Modules\Core\Concerns\ReleasesUniqueFields;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Subscription extends Model
 {
-    use HasFactory;
+    use HasFactory, HasUuids, SoftDeletes, ReleasesUniqueFields;
+
+    protected $appends = ["is_active", "is_on_trial", "is_cancelled", "is_past_due", "days_until_renewal", "current_price"];
 
     protected $fillable = [
         'tenant_id',
@@ -56,6 +61,31 @@ class Subscription extends Model
         return $this->hasMany(Invoice::class);
     }
 
+    public function getIsActiveAttribute(): bool
+    {
+        return $this->isActive();
+    }
+
+    public function getIsOnTrialAttribute(): bool
+    {
+        return $this->isOnTrial();
+    }
+
+    public function getIsCancelledAttribute(): bool
+    {
+        return $this->isCancelled();
+    }
+
+    public function getIsPastDueAttribute(): bool
+    {
+        return $this->isPastDue();
+    }
+
+    public function getDaysUntilRenewalAttribute(): ?int
+    {
+        return $this->daysUntilRenewal();
+    }
+
     public function isActive(): bool
     {
         return in_array($this->status, ['active', 'trialing']);
@@ -79,11 +109,11 @@ class Subscription extends Model
     public function daysUntilRenewal(): ?int
     {
         if (!$this->current_period_end) return null;
-        return now()->diffInDays($this->current_period_end, false);
+        return (int) ceil(now()->diffInDays($this->current_period_end, false));
     }
 
     public function getCurrentPriceAttribute(): float
     {
-        return $this->billing_cycle === 'yearly' ? $this->plan->price_yearly : $this->plan->price_monthly;
+        return $this->billing_cycle === 'yearly' ? (float) $this->plan?->price_yearly : (float) $this->plan?->price_monthly;
     }
 }

@@ -16,8 +16,8 @@ return new class extends Migration
             $table->foreign("branch_id")->references("id")->on("branches")->onDelete("cascade");
             $table->uuid("academic_year_id");
             $table->foreign("academic_year_id")->references("id")->on("academic_years")->onDelete("cascade");
-            $table->uuid("education_level_id");
-            $table->foreign("education_level_id")->references("id")->on("education_levels")->onDelete("cascade");
+            $table->uuid("education_level_id")->nullable();
+            $table->foreign("education_level_id")->references("id")->on("education_levels")->onDelete("set null");
             $table->uuid("academic_program_id")->nullable();
             $table->foreign("academic_program_id")->references("id")->on("academic_programs")->onDelete("set null");
             $table->string("name");

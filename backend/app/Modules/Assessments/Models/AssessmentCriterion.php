@@ -3,13 +3,16 @@
 namespace App\Modules\Assessments\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Modules\Core\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class AssessmentCriterion extends Model
 {
-    use HasFactory;
+    use HasFactory, HasUuids, SoftDeletes, BelongsToTenant;
 
     protected $fillable = [
         "tenant_id",
@@ -23,8 +26,8 @@ class AssessmentCriterion extends Model
     ];
 
     protected $casts = [
-        "max_score" => "decimal:2",
-        "weight" => "decimal:2",
+        "max_score" => "float",
+        "weight" => "float",
         "settings" => "array",
     ];
 
@@ -35,7 +38,7 @@ class AssessmentCriterion extends Model
 
     public function criterionGrades(): HasMany
     {
-        return $this->hasMany(CriterionGrade::class);
+        return $this->hasMany(CriterionGrade::class, "criterion_id");
     }
 }
 

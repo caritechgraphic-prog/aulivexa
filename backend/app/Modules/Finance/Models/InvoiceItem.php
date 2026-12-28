@@ -3,12 +3,16 @@
 namespace App\Modules\Finance\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Modules\Core\Concerns\ReleasesUniqueFields;
+use App\Modules\Core\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class InvoiceItem extends Model
 {
-    use HasFactory;
+    use HasFactory, HasUuids, SoftDeletes, ReleasesUniqueFields, BelongsToTenant;
 
     protected $fillable = [
         "tenant_id",
@@ -25,10 +29,10 @@ class InvoiceItem extends Model
 
     protected $casts = [
         "quantity" => "integer",
-        "unit_price" => "decimal:2",
-        "discount_amount" => "decimal:2",
-        "tax_amount" => "decimal:2",
-        "total_amount" => "decimal:2",
+        "unit_price" => "float",
+        "discount_amount" => "float",
+        "tax_amount" => "float",
+        "total_amount" => "float",
         "settings" => "array",
     ];
 

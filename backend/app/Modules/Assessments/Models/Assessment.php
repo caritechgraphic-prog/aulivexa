@@ -3,13 +3,19 @@
 namespace App\Modules\Assessments\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Modules\Core\Concerns\ReleasesUniqueFields;
+use App\Modules\Core\Concerns\BelongsToTenant;
+use App\Modules\Core\Casts\DateOnly;
+use App\Modules\Core\Casts\TimeOnly;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Assessment extends Model
 {
-    use HasFactory;
+    use HasFactory, HasUuids, SoftDeletes, ReleasesUniqueFields, BelongsToTenant;
 
     protected $fillable = [
         "tenant_id",
@@ -20,7 +26,7 @@ class Assessment extends Model
         "type", // test, exam, assignment, project, presentation, participation, other
         "description",
         "max_score",
-        "weight", // peso na média final (0-100)
+        "weight", // peso na mÃ©dia final (0-100)
         "date",
         "start_time",
         "end_time",
@@ -31,11 +37,11 @@ class Assessment extends Model
     ];
 
     protected $casts = [
-        "date" => "date",
-        "start_time" => "datetime:H:i",
-        "end_time" => "datetime:H:i",
-        "max_score" => "decimal:2",
-        "weight" => "decimal:2",
+        "date" => DateOnly::class,
+        "start_time" => TimeOnly::class,
+        "end_time" => TimeOnly::class,
+        "max_score" => "float",
+        "weight" => "float",
         "is_published" => "boolean",
         "published_at" => "datetime",
         "settings" => "array",

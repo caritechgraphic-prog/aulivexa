@@ -15,7 +15,7 @@ export interface User {
   tenant_id?: string;
   branch_id?: string;
   last_login_at?: string;
-  settings?: Record<string, any>;
+  settings?: Record<string, unknown>;
   roles: string[];
   permissions: string[];
   tenant_ids?: string[];
@@ -31,7 +31,7 @@ export interface Tenant {
   phone?: string;
   address?: string;
   logo?: string;
-  settings?: Record<string, any>;
+  settings?: Record<string, unknown>;
   status: 'active' | 'suspended' | 'trial' | 'cancelled';
   trial_ends_at?: string;
   subscription_id?: string;
@@ -51,7 +51,7 @@ export interface Branch {
   phone?: string;
   address?: string;
   is_main: boolean;
-  settings?: Record<string, any>;
+  settings?: Record<string, unknown>;
   status: 'active' | 'inactive';
   created_at: string;
   updated_at: string;
@@ -73,7 +73,7 @@ export interface AcademicYear {
   start_date: string;
   end_date: string;
   is_current: boolean;
-  settings?: Record<string, any>;
+  settings?: Record<string, unknown>;
   status: 'active' | 'inactive' | 'archived';
   created_at: string;
   updated_at: string;
@@ -117,7 +117,7 @@ export interface TenantModule {
   tenant_id: string;
   module_id: string;
   is_active: boolean;
-  settings?: Record<string, any>;
+  settings?: Record<string, unknown>;
   activated_at?: string;
   created_at: string;
   updated_at: string;
@@ -132,7 +132,7 @@ export interface Student {
   status: 'active' | 'inactive' | 'graduated' | 'transferred';
   enrollment_date: string;
   graduation_date?: string;
-  settings?: Record<string, any>;
+  settings?: Record<string, unknown>;
   created_at: string;
   updated_at: string;
   // Person fields (flattened for compatibility)
@@ -182,7 +182,7 @@ export interface Teacher {
   specialization: string;
   department?: string;
   status: 'active' | 'inactive' | 'on_leave' | 'terminated';
-  settings?: Record<string, any>;
+  settings?: Record<string, unknown>;
   created_at: string;
   updated_at: string;
   user: {
@@ -289,7 +289,7 @@ export interface Invoice {
   due_date: string;
   paid_at?: string;
   pdf_url?: string;
-  settings?: Record<string, any>;
+  settings?: Record<string, unknown>;
   created_at: string;
   updated_at: string;
   subscription?: {

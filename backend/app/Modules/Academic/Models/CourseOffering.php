@@ -3,11 +3,15 @@
 namespace App\Modules\Academic\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Modules\Core\Concerns\ReleasesUniqueFields;
+use App\Modules\Core\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 
 class CourseOffering extends Model
 {
-    use HasFactory;
+    use HasFactory, HasUuids, SoftDeletes, ReleasesUniqueFields, BelongsToTenant;
 
     protected $fillable = [
         "tenant_id",
@@ -69,7 +73,7 @@ class CourseOffering extends Model
 
     public function timetables()
     {
-        return $this->hasMany(Timetable::class);
+        return $this->hasMany(\App\Modules\Timetables\Models\Timetable::class);
     }
 }
 

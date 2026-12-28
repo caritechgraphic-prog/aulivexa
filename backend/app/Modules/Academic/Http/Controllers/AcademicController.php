@@ -2,355 +2,262 @@
 
 namespace App\Modules\Academic\Http\Controllers;
 
-use App\Modules\Academic\Models\EducationLevel;
+use App\Models\User;
+use App\Modules\Academic\Models\AcademicEnrollment;
+use App\Modules\Academic\Models\AcademicPeriod;
 use App\Modules\Academic\Models\AcademicProgram;
-use App\Modules\Academic\Models\ProgramVersion;
-use App\Modules\Academic\Models\Subject;
-use App\Modules\Academic\Models\CurriculumItem;
 use App\Modules\Academic\Models\ClassGroup;
 use App\Modules\Academic\Models\Classroom;
-use App\Modules\Academic\Models\AcademicPeriod;
 use App\Modules\Academic\Models\CourseOffering;
-use App\Modules\Academic\Models\TeachingAssignment;
-use App\Modules\Academic\Models\AcademicEnrollment;
-use App\Modules\Core\Models\Tenant;
+use App\Modules\Academic\Models\EducationLevel;
+use App\Modules\Academic\Models\Subject;
+use App\Modules\Assessments\Models\Assessment;
+use App\Modules\Attendance\Models\Attendance;
+use App\Modules\Core\Http\Controllers\CrudController;
+use App\Modules\Core\Models\AcademicYear;
 use App\Modules\Core\Models\Branch;
-use Illuminate\Http\Request;
+use App\Modules\Finance\Models\Fee;
+use App\Modules\Subscriptions\Services\PlanLimits;
+use App\Modules\Timetables\Models\Timetable;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
-use App\Http\Controllers\Controller;
+use Illuminate\Validation\ValidationException;
 
-class AcademicController extends Controller
+/**
+ * Estrutura académica da instituição: filiais, anos letivos, níveis,
+ * programas, disciplinas, salas, turmas, períodos e ofertas de disciplina.
+ */
+class AcademicController extends CrudController
 {
-    /**
-     * Listar níveis de ensino
-     */
-    public function indexEducationLevels(Request $request): JsonResponse
+    protected function definitions(): array
     {
-        $levels = EducationLevel::where('tenant_id', $request->header('X-Tenant-ID'))
-            ->orderBy('order')
-            ->get();
+        return [
+            "branches" => [
+                "model" => Branch::class,
+                "usedBy" => [[User::class, "branch_id", "utilizadores"], [ClassGroup::class, "branch_id", "turmas"], [Classroom::class, "branch_id", "salas"]],
+                "paginate" => false,
+                "search" => ["name"],
+                "filters" => ["status"],
+                "rules" => fn ($model) => [
+                    "name" => "required|string|max:255",
+                    "slug" => "nullable|string|max:100|tenant_unique:branches,slug," . $model?->id,
+                    "email" => "nullable|email",
+                    "phone" => "nullable|string|max:20",
+                    "address" => "nullable|string",
+                    "status" => "sometimes|in:active,inactive",
+                ],
+                "prepare" => function (array $data, ?Branch $model) {
+                    if (!$model) {
+                        PlanLimits::ensure("max_branches", Branch::count(), "filiais");
+                    }
 
-        return response()->json($levels);
+                    return $data;
+                },
+            ],
+            "academic-years" => [
+                "model" => AcademicYear::class,
+                "usedBy" => [[ClassGroup::class, "academic_year_id", "turmas"], [AcademicPeriod::class, "academic_year_id", "períodos"], [Fee::class, "academic_year_id", "taxas"]],
+                "paginate" => false,
+                "order" => ["start_date", "desc"],
+                "filters" => ["status", "is_current"],
+                "rules" => fn ($model) => [
+                    "name" => "required|string|max:100",
+                    "slug" => "nullable|string|max:100|tenant_unique:academic_years,slug," . $model?->id,
+                    "branch_id" => "nullable|uuid|tenant_exists:branches",
+                    "start_date" => "required|date",
+                    "end_date" => "required|date|after:start_date",
+                    "is_current" => "sometimes|boolean",
+                    "status" => "sometimes|in:active,inactive,archived",
+                ],
+                "saved" => fn (AcademicYear $year) => $this->keepSingleCurrent($year, []),
+            ],
+            "education-levels" => [
+                "model" => EducationLevel::class,
+                "usedBy" => [[AcademicProgram::class, "education_level_id", "programas"], [Subject::class, "education_level_id", "disciplinas"], [ClassGroup::class, "education_level_id", "turmas"]],
+                "paginate" => false,
+                "order" => ["order", "asc"],
+                "rules" => fn ($model) => [
+                    "name" => "required|string|max:255",
+                    "slug" => "nullable|string|max:100|tenant_unique:education_levels,slug," . $model?->id,
+                    "description" => "nullable|string",
+                    "order" => "sometimes|integer|min:0",
+                    "is_active" => "sometimes|boolean",
+                ],
+            ],
+            "academic-programs" => [
+                "model" => AcademicProgram::class,
+                "usedBy" => [[ClassGroup::class, "academic_program_id", "turmas"]],
+                "paginate" => false,
+                "with" => ["educationLevel:id,name"],
+                "filters" => ["education_level_id", "is_active"],
+                "rules" => fn ($model) => [
+                    "education_level_id" => "required|uuid|tenant_exists:education_levels",
+                    "name" => "required|string|max:255",
+                    "slug" => "nullable|string|max:100|tenant_unique:academic_programs,slug," . $model?->id,
+                    "description" => "nullable|string",
+                    "duration_years" => "sometimes|integer|min:1|max:20",
+                    "total_credits" => "sometimes|integer|min:0",
+                    "is_active" => "sometimes|boolean",
+                ],
+            ],
+            "subjects" => [
+                "model" => Subject::class,
+                "usedBy" => [[CourseOffering::class, "subject_id", "turmas"]],
+                "with" => ["educationLevel:id,name"],
+                "search" => ["name", "code"],
+                "filters" => ["education_level_id", "is_active"],
+                "rules" => fn ($model) => [
+                    "education_level_id" => "nullable|uuid|tenant_exists:education_levels",
+                    "name" => "required|string|max:255",
+                    "code" => "required|string|max:20|tenant_unique:subjects,code," . $model?->id,
+                    "slug" => "nullable|string|max:100|tenant_unique:subjects,slug," . $model?->id,
+                    "description" => "nullable|string",
+                    "credits" => "sometimes|integer|min:0",
+                    "hours_per_week" => "sometimes|integer|min:0|max:60",
+                    "is_active" => "sometimes|boolean",
+                ],
+            ],
+            "classrooms" => [
+                "model" => Classroom::class,
+                "usedBy" => [[ClassGroup::class, "room_id", "turmas"], [Timetable::class, "classroom_id", "horários"]],
+                "paginate" => false,
+                "with" => ["branch:id,name"],
+                "filters" => ["branch_id", "is_active"],
+                "rules" => fn ($model) => [
+                    "branch_id" => "nullable|uuid|tenant_exists:branches",
+                    "name" => "required|string|max:100",
+                    "code" => "required|string|max:20|tenant_unique:classrooms,code," . $model?->id,
+                    "capacity" => "sometimes|integer|min:1",
+                    "type" => "nullable|in:classroom,lab,auditorium,gym,library,other",
+                    "building" => "nullable|string|max:100",
+                    "floor" => "nullable|integer",
+                    "equipment" => "nullable|array",
+                    "is_active" => "sometimes|boolean",
+                ],
+                "prepare" => fn (array $data, $model) => $this->withDefaultBranch($data, $model),
+            ],
+            "class-groups" => [
+                "model" => ClassGroup::class,
+                "usedBy" => [[AcademicEnrollment::class, "class_group_id", "matrículas"], [CourseOffering::class, "class_group_id", "disciplinas atribuídas"]],
+                "with" => ["academicYear:id,name", "academicProgram:id,name", "educationLevel:id,name", "classroom:id,name", "teacher:id,name"],
+                "search" => ["name", "code"],
+                "filters" => ["academic_year_id", "academic_program_id", "education_level_id", "is_active"],
+                "rules" => fn ($model) => [
+                    "branch_id" => "nullable|uuid|tenant_exists:branches",
+                    "academic_year_id" => "required|uuid|tenant_exists:academic_years",
+                    "education_level_id" => "nullable|uuid|tenant_exists:education_levels",
+                    "academic_program_id" => "nullable|uuid|tenant_exists:academic_programs",
+                    "name" => "required|string|max:100",
+                    "slug" => "nullable|string|max:100|tenant_unique:class_groups,slug," . $model?->id,
+                    "code" => "nullable|string|max:50",
+                    "capacity" => "sometimes|integer|min:1",
+                    "shift" => "nullable|in:morning,afternoon,evening,full_time",
+                    "room_id" => "nullable|uuid|tenant_exists:classrooms",
+                    "teacher_id" => "nullable|uuid|tenant_exists:users",
+                    "is_active" => "sometimes|boolean",
+                ],
+                "prepare" => fn (array $data, $model) => $this->withDefaultBranch($data, $model),
+            ],
+            "academic-periods" => [
+                "model" => AcademicPeriod::class,
+                "usedBy" => [[Assessment::class, "academic_period_id", "avaliações"]],
+                "paginate" => false,
+                "with" => ["academicYear:id,name"],
+                "order" => ["start_date", "asc"],
+                "filters" => ["academic_year_id", "is_current"],
+                "rules" => fn ($model) => [
+                    "academic_year_id" => "required|uuid|tenant_exists:academic_years",
+                    "name" => "required|string|max:100",
+                    "slug" => "nullable|string|max:100",
+                    "type" => "required|in:trimester,semester,bimester,quarter,monthly,custom",
+                    "start_date" => "required|date",
+                    "end_date" => "required|date|after_or_equal:start_date",
+                    "is_current" => "sometimes|boolean",
+                    "is_grading_period" => "sometimes|boolean",
+                ],
+                "saved" => fn (AcademicPeriod $period) => $this->keepSingleCurrent($period, ["academic_year_id"]),
+            ],
+            "course-offerings" => [
+                "model" => CourseOffering::class,
+                "usedBy" => [[Assessment::class, "course_offering_id", "avaliações"], [Attendance::class, "course_offering_id", "presenças"], [Timetable::class, "course_offering_id", "horários"]],
+                "with" => ["subject:id,name,code", "classGroup:id,name,code", "teacher:id,name", "academicYear:id,name"],
+                "filters" => ["class_group_id", "subject_id", "teacher_id", "academic_year_id", "is_active"],
+                "rules" => fn ($model) => [
+                    "class_group_id" => "required|uuid|tenant_exists:class_groups",
+                    "subject_id" => "required|uuid|tenant_exists:subjects",
+                    "teacher_id" => "nullable|uuid|tenant_exists:users",
+                    "name" => "nullable|string|max:255",
+                    "code" => "nullable|string|max:50",
+                    "credits" => "sometimes|integer|min:0",
+                    "hours_per_week" => "sometimes|integer|min:0|max:60",
+                    "is_active" => "sometimes|boolean",
+                ],
+                "prepare" => fn (array $data, $model) => $this->prepareOffering($data, $model),
+            ],
+        ];
     }
 
-    /**
-     * Criar nível de ensino
-     */
-    public function storeEducationLevel(Request $request): JsonResponse
+    public function currentPeriod(): JsonResponse
     {
-        $validator = Validator::make($request->all(), [
-            'name' => 'required|string|max:255',
-            'slug' => 'required|string|max:100|unique:education_levels,slug,NULL,id,tenant_id,' . $request->header('X-Tenant-ID'),
-            'description' => 'nullable|string',
-            'order' => 'required|integer',
-            'duration_years' => 'required|integer|min:1',
-        ]);
+        return response()->json(
+            AcademicPeriod::with("academicYear:id,name")->where("is_current", true)->first()
+        );
+    }
 
-        if ($validator->fails()) {
-            return response()->json([
-                'message' => 'Dados inválidos',
-                'errors' => $validator->errors(),
-            ], 422);
+    private function withDefaultBranch(array $data, $model): array
+    {
+        if (!$model || array_key_exists("branch_id", $data)) {
+            $data["branch_id"] = $data["branch_id"] ?? $model?->branch_id ?? Branch::orderByDesc("is_main")->value("id");
+
+            if (!$data["branch_id"]) {
+                throw ValidationException::withMessages(["branch_id" => "Crie primeiro uma filial."]);
+            }
         }
 
-        $level = EducationLevel::create([
-            'id' => \Illuminate\Support\Str::uuid(),
-            'tenant_id' => $request->header('X-Tenant-ID'),
-            'name' => $request->name,
-            'slug' => $request->slug,
-            'description' => $request->description,
-            'order' => $request->order,
-            'duration_years' => $request->duration_years,
-        ]);
-
-        return response()->json([
-            'message' => 'Nível de ensino criado com sucesso',
-            'education_level' => $level,
-        ], 201);
+        return $data;
     }
 
     /**
-     * Listar programas acadêmicos
+     * A oferta herda o ano letivo da turma e os dados em falta da disciplina.
      */
-    public function indexAcademicPrograms(Request $request): JsonResponse
+    private function prepareOffering(array $data, ?CourseOffering $model): array
     {
-        $programs = AcademicProgram::where('tenant_id', $request->header('X-Tenant-ID'))
-            ->with('educationLevel')
-            ->orderBy('name')
-            ->paginate($request->get('per_page', 15));
+        $classGroup = ClassGroup::findOrFail($data["class_group_id"] ?? $model->class_group_id);
+        $subject = Subject::findOrFail($data["subject_id"] ?? $model->subject_id);
 
-        return response()->json($programs);
-    }
+        $duplicate = CourseOffering::where("class_group_id", $classGroup->id)
+            ->where("subject_id", $subject->id)
+            ->when($model, fn ($q) => $q->whereKeyNot($model->id))
+            ->exists();
 
-    /**
-     * Criar programa acadêmico
-     */
-    public function storeAcademicProgram(Request $request): JsonResponse
-    {
-        $validator = Validator::make($request->all(), [
-            'education_level_id' => 'required|uuid|exists:education_levels,id',
-            'name' => 'required|string|max:255',
-            'slug' => 'required|string|max:100|unique:academic_programs,slug,NULL,id,tenant_id,' . $request->header('X-Tenant-ID'),
-            'description' => 'nullable|string',
-            'total_credits' => 'nullable|integer|min:0',
-            'status' => 'sometimes|in:active,inactive',
-        ]);
-
-        if ($validator->fails()) {
-            return response()->json([
-                'message' => 'Dados inválidos',
-                'errors' => $validator->errors(),
-            ], 422);
+        if ($duplicate) {
+            throw ValidationException::withMessages(["subject_id" => "Esta disciplina já está atribuída à turma."]);
         }
 
-        $program = AcademicProgram::create([
-            'id' => \Illuminate\Support\Str::uuid(),
-            'tenant_id' => $request->header('X-Tenant-ID'),
-            'education_level_id' => $request->education_level_id,
-            'name' => $request->name,
-            'slug' => $request->slug,
-            'description' => $request->description,
-            'total_credits' => $request->total_credits,
-            'status' => $request->status ?? 'active',
-        ]);
+        $data["academic_year_id"] = $classGroup->academic_year_id;
 
-        return response()->json([
-            'message' => 'Programa acadêmico criado com sucesso',
-            'academic_program' => $program->load('educationLevel'),
-        ], 201);
-    }
+        if (!$model) {
+            // Uma oferta removida ocupa a combinação turma/disciplina na base de dados.
+            CourseOffering::onlyTrashed()->where("class_group_id", $classGroup->id)
+                ->where("subject_id", $subject->id)->forceDelete();
 
-    /**
-     * Listar disciplinas
-     */
-    public function indexSubjects(Request $request): JsonResponse
-    {
-        $query = Subject::where('tenant_id', $request->header('X-Tenant-ID'));
-
-        if ($request->has('education_level_id')) {
-            $query->where('education_level_id', $request->education_level_id);
+            $data["academic_program_id"] = $classGroup->academic_program_id;
+            $data["name"] = $data["name"] ?? "{$subject->name} - {$classGroup->name}";
+            $data["code"] = $data["code"] ?? $subject->code;
+            $data["credits"] ??= $subject->credits;
+            $data["hours_per_week"] ??= $subject->hours_per_week;
         }
 
-        $subjects = $query->with('educationLevel')
-            ->orderBy('name')
-            ->paginate($request->get('per_page', 15));
-
-        return response()->json($subjects);
+        return $data;
     }
 
-    /**
-     * Criar disciplina
-     */
-    public function storeSubject(Request $request): JsonResponse
+    private function keepSingleCurrent($model, array $sameColumns): void
     {
-        $validator = Validator::make($request->all(), [
-            'education_level_id' => 'required|uuid|exists:education_levels,id',
-            'name' => 'required|string|max:255',
-            'code' => 'required|string|max:20|unique:subjects,code,NULL,id,tenant_id,' . $request->header('X-Tenant-ID'),
-            'description' => 'nullable|string',
-            'credits' => 'nullable|integer|min:0',
-            'workload' => 'nullable|integer|min:0',
-            'status' => 'sometimes|in:active,inactive',
-        ]);
-
-        if ($validator->fails()) {
-            return response()->json([
-                'message' => 'Dados inválidos',
-                'errors' => $validator->errors(),
-            ], 422);
+        if ($model->is_current) {
+            $model->newQuery()
+                ->where("tenant_id", $model->tenant_id)
+                ->where($model->only($sameColumns))
+                ->whereKeyNot($model->id)
+                ->update(["is_current" => false]);
         }
-
-        $subject = Subject::create([
-            'id' => \Illuminate\Support\Str::uuid(),
-            'tenant_id' => $request->header('X-Tenant-ID'),
-            'education_level_id' => $request->education_level_id,
-            'name' => $request->name,
-            'code' => $request->code,
-            'description' => $request->description,
-            'credits' => $request->credits,
-            'workload' => $request->workload,
-            'status' => $request->status ?? 'active',
-        ]);
-
-        return response()->json([
-            'message' => 'Disciplina criada com sucesso',
-            'subject' => $subject->load('educationLevel'),
-        ], 201);
-    }
-
-    /**
-     * Listar turmas
-     */
-    public function indexClassGroups(Request $request): JsonResponse
-    {
-        $query = ClassGroup::where('tenant_id', $request->header('X-Tenant-ID'))
-            ->with(['academicYear', 'programVersion', 'mainTeacher', 'classroom']);
-
-        if ($request->has('academic_year_id')) {
-            $query->where('academic_year_id', $request->academic_year_id);
-        }
-
-        if ($request->has('program_version_id')) {
-            $query->where('program_version_id', $request->program_version_id);
-        }
-
-        $classGroups = $query->orderBy('name')
-            ->paginate($request->get('per_page', 15));
-
-        return response()->json($classGroups);
-    }
-
-    /**
-     * Criar turma
-     */
-    public function storeClassGroup(Request $request): JsonResponse
-    {
-        $validator = Validator::make($request->all(), [
-            'academic_year_id' => 'required|uuid|exists:academic_years,id',
-            'program_version_id' => 'required|uuid|exists:program_versions,id',
-            'name' => 'required|string|max:100',
-            'slug' => 'required|string|max:50|unique:class_groups,slug,NULL,id,tenant_id,' . $request->header('X-Tenant-ID'),
-            'capacity' => 'nullable|integer|min:1',
-            'classroom_id' => 'nullable|uuid|exists:classrooms,id',
-            'main_teacher_id' => 'nullable|uuid|exists:teachers,id',
-            'shift' => 'required|in:morning,afternoon,evening,full_time',
-            'status' => 'sometimes|in:active,inactive',
-        ]);
-
-        if ($validator->fails()) {
-            return response()->json([
-                'message' => 'Dados inválidos',
-                'errors' => $validator->errors(),
-            ], 422);
-        }
-
-        $classGroup = ClassGroup::create([
-            'id' => \Illuminate\Support\Str::uuid(),
-            'tenant_id' => $request->header('X-Tenant-ID'),
-            'academic_year_id' => $request->academic_year_id,
-            'program_version_id' => $request->program_version_id,
-            'name' => $request->name,
-            'slug' => $request->slug,
-            'capacity' => $request->capacity,
-            'classroom_id' => $request->classroom_id,
-            'main_teacher_id' => $request->main_teacher_id,
-            'shift' => $request->shift,
-            'status' => $request->status ?? 'active',
-        ]);
-
-        return response()->json([
-            'message' => 'Turma criada com sucesso',
-            'class_group' => $classGroup->load('academicYear', 'programVersion', 'mainTeacher', 'classroom'),
-        ], 201);
-    }
-
-    /**
-     * Listar salas de aula
-     */
-    public function indexClassrooms(Request $request): JsonResponse
-    {
-        $classrooms = Classroom::where('tenant_id', $request->header('X-Tenant-ID'))
-            ->where('branch_id', $request->header('X-Branch-ID') ?? $request->input('branch_id'))
-            ->orderBy('name')
-            ->get();
-
-        return response()->json($classrooms);
-    }
-
-    /**
-     * Criar sala de aula
-     */
-    public function storeClassroom(Request $request): JsonResponse
-    {
-        $validator = Validator::make($request->all(), [
-            'branch_id' => 'required|uuid|exists:branches,id',
-            'name' => 'required|string|max:100',
-            'code' => 'required|string|max:20|unique:classrooms,code,NULL,id,tenant_id,' . $request->header('X-Tenant-ID'),
-            'capacity' => 'nullable|integer|min:1',
-            'type' => 'nullable|in:classroom,lab,auditorium,gym,library,other',
-            'resources' => 'nullable|array',
-            'status' => 'sometimes|in:active,inactive,maintenance',
-        ]);
-
-        if ($validator->fails()) {
-            return response()->json([
-                'message' => 'Dados inválidos',
-                'errors' => $validator->errors(),
-            ], 422);
-        }
-
-        $classroom = Classroom::create([
-            'id' => \Illuminate\Support\Str::uuid(),
-            'tenant_id' => $request->header('X-Tenant-ID'),
-            'branch_id' => $request->branch_id,
-            'name' => $request->name,
-            'code' => $request->code,
-            'capacity' => $request->capacity,
-            'type' => $request->type ?? 'classroom',
-            'resources' => $request->resources ?? [],
-            'status' => $request->status ?? 'active',
-        ]);
-
-        return response()->json([
-            'message' => 'Sala de aula criada com sucesso',
-            'classroom' => $classroom,
-        ], 201);
-    }
-
-    /**
-     * Listar períodos acadêmicos
-     */
-    public function indexAcademicPeriods(Request $request): JsonResponse
-    {
-        $periods = AcademicPeriod::where('tenant_id', $request->header('X-Tenant-ID'))
-            ->where('academic_year_id', $request->academic_year_id)
-            ->orderBy('start_date')
-            ->get();
-
-        return response()->json($periods);
-    }
-
-    /**
-     * Criar período acadêmico
-     */
-    public function storeAcademicPeriod(Request $request): JsonResponse
-    {
-        $validator = Validator::make($request->all(), [
-            'academic_year_id' => 'required|uuid|exists:academic_years,id',
-            'name' => 'required|string|max:100',
-            'slug' => 'required|string|max:50|unique:academic_periods,slug,NULL,id,tenant_id,' . $request->header('X-Tenant-ID'),
-            'start_date' => 'required|date',
-            'end_date' => 'required|date|after_or_equal:start_date',
-            'type' => 'required|in:trimester,semester,bimester,quarter,custom',
-            'is_grading_period' => 'nullable|boolean',
-            'status' => 'sometimes|in:active,inactive,completed',
-        ]);
-
-        if ($validator->fails()) {
-            return response()->json([
-                'message' => 'Dados inválidos',
-                'errors' => $validator->errors(),
-            ], 422);
-        }
-
-        $period = AcademicPeriod::create([
-            'id' => \Illuminate\Support\Str::uuid(),
-            'tenant_id' => $request->header('X-Tenant-ID'),
-            'academic_year_id' => $request->academic_year_id,
-            'name' => $request->name,
-            'slug' => $request->slug,
-            'start_date' => $request->start_date,
-            'end_date' => $request->end_date,
-            'type' => $request->type,
-            'is_grading_period' => $request->is_grading_period ?? false,
-            'status' => $request->status ?? 'active',
-        ]);
-
-        return response()->json([
-            'message' => 'Período acadêmico criado com sucesso',
-            'academic_period' => $period,
-        ], 201);
     }
 }

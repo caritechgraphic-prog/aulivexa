@@ -1,0 +1,19 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "aulivexa-frontend",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev"],
+      "port": 5173,
+      "cwd": "D:/Web/Web/Aulivexa/frontend"
+    },
+    {
+      "name": "aulivexa-backend",
+      "runtimeExecutable": "php",
+      "runtimeArgs": ["artisan", "serve", "--host=0.0.0.0", "--port=8000"],
+      "port": 8000,
+      "cwd": "D:/Web/Web/Aulivexa/backend"
+    }
+  ]
+}

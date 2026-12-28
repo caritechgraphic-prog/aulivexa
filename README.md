@@ -1,23 +1,23 @@
 # AULIVEXA
 
-EducaÁ„o conectada. Gest„o inteligente.
+Educa√ß√£o conectada. Gest√£o inteligente.
 
 ## Sobre
 
-AULIVEXA È uma plataforma SaaS de gest„o escolar e acadÈmica, concebida para digitalizar e automatizar os processos administrativos, financeiros, acadÈmicos e pedagÛgicos de instituiÁıes de ensino.
+AULIVEXA √© uma plataforma SaaS de gest√£o escolar e acad√©mica, concebida para digitalizar e automatizar os processos administrativos, financeiros, acad√©micos e pedag√≥gicos de institui√ß√µes de ensino.
 
 ## Tecnologias
 
 ### Backend
-- **PHP 8.3+**
-- **Laravel 11**
-- **Laravel Sanctum** - AutenticaÁ„o API
+- **PHP 8.4+**
+- **Laravel 13**
+- **Laravel Sanctum** - Autentica√ß√£o API
 - **Spatie Laravel Permission** - RBAC
-- **Stancl Tenancy** - Multi-tenancy
+- **Multi-tenancy** - Base de dados √∫nica, isolada por `tenant_id`
 - **Spatie Laravel Activitylog** - Auditoria
-- **PostgreSQL (Supabase)** - Base de dados
+- **PostgreSQL (Supabase) ou SQLite** - Base de dados
 - **Pest** - Testes
-- **PHPStan** - An·lise est·tica
+- **PHPStan** - An√°lise est√°tica
 - **Laravel Pint** - Code style
 
 ### Frontend
@@ -35,52 +35,52 @@ AULIVEXA È uma plataforma SaaS de gest„o escolar e acadÈmica, concebida para dig
 ```text
 AULIVEXA/
 +-- backend/
-¶   +-- app/
-¶   ¶   +-- Modules/
-¶   ¶   ¶   +-- Core/
-¶   ¶   ¶   +-- Authentication/
-¶   ¶   ¶   +-- Institutions/
-¶   ¶   ¶   +-- Users/
-¶   ¶   ¶   +-- Academic/
-¶   ¶   ¶   +-- Students/
-¶   ¶   ¶   +-- Teachers/
-¶   ¶   ¶   +-- Enrollments/
-¶   ¶   ¶   +-- Finance/
-¶   ¶   ¶   +-- Assessments/
-¶   ¶   ¶   +-- Attendance/
-¶   ¶   ¶   +-- Timetables/
-¶   ¶   ¶   +-- Communication/
-¶   ¶   ¶   +-- Reports/
-¶   ¶   ¶   +-- Subscriptions/
-¶   ¶   +-- Models/
-¶   ¶   +-- Policies/
-¶   ¶   +-- Middleware/
-¶   +-- config/
-¶   +-- database/
-¶   ¶   +-- migrations/
-¶   ¶   +-- seeders/
-¶   ¶   +-- factories/
-¶   +-- routes/
-¶   +-- tests/
-¶
+¬¶   +-- app/
+¬¶   ¬¶   +-- Modules/
+¬¶   ¬¶   ¬¶   +-- Core/
+¬¶   ¬¶   ¬¶   +-- Authentication/
+¬¶   ¬¶   ¬¶   +-- Institutions/
+¬¶   ¬¶   ¬¶   +-- Users/
+¬¶   ¬¶   ¬¶   +-- Academic/
+¬¶   ¬¶   ¬¶   +-- Students/
+¬¶   ¬¶   ¬¶   +-- Teachers/
+¬¶   ¬¶   ¬¶   +-- Enrollments/
+¬¶   ¬¶   ¬¶   +-- Finance/
+¬¶   ¬¶   ¬¶   +-- Assessments/
+¬¶   ¬¶   ¬¶   +-- Attendance/
+¬¶   ¬¶   ¬¶   +-- Timetables/
+¬¶   ¬¶   ¬¶   +-- Communication/
+¬¶   ¬¶   ¬¶   +-- Reports/
+¬¶   ¬¶   ¬¶   +-- Subscriptions/
+¬¶   ¬¶   +-- Models/
+¬¶   ¬¶   +-- Policies/
+¬¶   ¬¶   +-- Middleware/
+¬¶   +-- config/
+¬¶   +-- database/
+¬¶   ¬¶   +-- migrations/
+¬¶   ¬¶   +-- seeders/
+¬¶   ¬¶   +-- factories/
+¬¶   +-- routes/
+¬¶   +-- tests/
+¬¶
 +-- frontend/
-¶   +-- src/
-¶   ¶   +-- components/
-¶   ¶   +-- layouts/
-¶   ¶   +-- pages/
-¶   ¶   +-- modules/
-¶   ¶   +-- services/
-¶   ¶   +-- hooks/
-¶   ¶   +-- contexts/
-¶   ¶   +-- routes/
-¶   ¶   +-- types/
-¶   ¶   +-- utils/
-¶   +-- public/
-¶
+¬¶   +-- src/
+¬¶   ¬¶   +-- components/
+¬¶   ¬¶   +-- layouts/
+¬¶   ¬¶   +-- pages/
+¬¶   ¬¶   +-- modules/
+¬¶   ¬¶   +-- services/
+¬¶   ¬¶   +-- hooks/
+¬¶   ¬¶   +-- contexts/
+¬¶   ¬¶   +-- routes/
+¬¶   ¬¶   +-- types/
+¬¶   ¬¶   +-- utils/
+¬¶   +-- public/
+¬¶
 +-- docs/
 ```
 
-## ConfiguraÁ„o
+## Configura√ß√£o
 
 ### Backend
 
@@ -90,10 +90,27 @@ composer install
 cp .env.example .env
 php artisan key:generate
 # Configure o .env com suas credenciais do Supabase/PostgreSQL
-php artisan migrate
-php artisan db:seed
+# (ou DB_CONNECTION=sqlite e DB_DATABASE=database/database.sqlite)
+php artisan migrate --seed
+php artisan aulivexa:admin email@exemplo.com --name="Nome"   # cria o super administrador
 php artisan serve
 ```
+
+O super administrador cria os planos, as institui√ß√µes (com o respetivo administrador) e as assinaturas. N√£o existe registo p√∫blico. Em Institui√ß√µes > M√≥dulos, liga ou desliga os m√≥dulos de cada escola (todos ativos por omiss√£o).
+
+Dados de demonstra√ß√£o, s√≥ para desenvolvimento:
+
+```bash
+php artisan db:seed --class=DemoSeeder
+```
+
+Contas criadas, todas com a senha `demo12345`: `super@demo.test`, `admin@demo.test`, `secretaria@demo.test`, `financeiro@demo.test`, `professor1@demo.test`, `aluno1@demo.test`, `encarregado@demo.test`.
+
+Em produ√ß√£o:
+
+- Agende `php artisan schedule:run` a cada minuto: renova assinaturas, emite faturas e marca vencimentos (`aulivexa:billing`).
+- Configure `MAIL_*` e `FRONTEND_URL`: sem eles, os links de recupera√ß√£o de senha ficam apenas em `storage/logs`.
+- Use `APP_DEBUG=false` e ative a extens√£o `opcache` do PHP (tamb√©m recomendada em desenvolvimento no Windows, onde o primeiro pedido pode ser lento).
 
 ### Frontend
 
@@ -103,7 +120,7 @@ npm install
 npm run dev
 ```
 
-## Vari·veis de Ambiente
+## Vari√°veis de Ambiente
 
 ### Backend (.env)
 
@@ -113,6 +130,7 @@ APP_ENV=local
 APP_KEY=
 APP_DEBUG=true
 APP_URL=http://localhost:8000
+FRONTEND_URL=http://localhost:5173
 
 DB_CONNECTION=pgsql
 DB_HOST=127.0.0.1
@@ -122,10 +140,7 @@ DB_USERNAME=postgres
 DB_PASSWORD=
 
 SANCTUM_STATEFUL_DOMAINS=localhost:5173,127.0.0.1:5173
-SESSION_DOMAIN=localhost
-
-TENANT_IDENTIFIER=domain
-TENANT_DATABASE=tenant_databases
+SESSION_DOMAIN=null
 ```
 
 ### Frontend (.env)
@@ -136,45 +151,39 @@ VITE_API_URL=http://localhost:8000/api
 
 ## Multi-tenancy
 
-O AULIVEXA suporta dois modelos:
+Todas as institui√ß√µes partilham a mesma base de dados. Cada registo tem `tenant_id` e os modelos filtram-no automaticamente (`BelongsToTenant`).
 
-1. **SaaS Multi-escola**: Uma inst‚ncia atende m˙ltiplas instituiÁıes com isolamento de dados via Stancl Tenancy
-2. **InstalaÁ„o Individual**: Cada instituiÁ„o tem sua prÛpria instalaÁ„o
+- Os utilizadores trabalham sempre na sua pr√≥pria institui√ß√£o.
+- O super administrador escolhe a institui√ß√£o no topo da p√°gina (header `X-Tenant-ID` na API).
+- Uma institui√ß√£o suspensa s√≥ acede √† assinatura e √†s faturas.
 
-### IdentificaÁ„o do Tenant
+## Roles e Permiss√µes
 
-- Via domÌnio/subdomÌnio (ex: `escola1.aulivexa.com`)
-- Via header `X-Tenant-ID` nas requisiÁıes API
-- Super Admin acessa sem tenant
-
-## Roles e Permissıes
-
-| Role | DescriÁ„o |
+| Role | Descri√ß√£o |
 |------|-----------|
-| super-admin | AdministraÁ„o global da plataforma |
-| admin | AdministraÁ„o da instituiÁ„o |
-| director | DireÁ„o pedagÛgica |
-| secretary | Secretaria acadÍmica |
-| finance | Gest„o financeira |
-| coordinator | CoordenaÁ„o de cursos |
+| super-admin | Administra√ß√£o global da plataforma |
+| admin | Administra√ß√£o da institui√ß√£o |
+| director | Dire√ß√£o pedag√≥gica |
+| secretary | Secretaria acad√™mica |
+| financial | Gest√£o financeira |
+| coordinator | Coordena√ß√£o de cursos |
 | teacher | Professor |
 | student | Aluno |
-| parent | Encarregado de educaÁ„o |
-| staff | Funcion·rio administrativo |
+| parent | Encarregado de educa√ß√£o |
+| hr | Recursos humanos |
 
-## Comandos ⁄teis
+## Comandos √öteis
 
 ### Backend
 
 ```bash
 # Testes
-php artisan test
-php artisan test --coverage
+./vendor/bin/pest
 
 # Code style
 ./vendor/bin/pint
 
-# An·lise est·tica
+# An√°lise est√°tica
 ./vendor/bin/phpstan analyse
 
 # Migrations
@@ -182,8 +191,8 @@ php artisan make:migration nome_da_migration
 php artisan migrate
 php artisan migrate:fresh --seed
 
-# Tenancy
-php artisan tenancy:create escola1 "Escola Exemplo" --domain=escola1.localhost
+# Fatura√ß√£o das assinaturas (corre diariamente pelo agendador)
+php artisan aulivexa:billing
 ```
 
 ### Frontend
@@ -192,7 +201,7 @@ php artisan tenancy:create escola1 "Escola Exemplo" --domain=escola1.localhost
 # Desenvolvimento
 npm run dev
 
-# Build para produÁ„o
+# Build para produ√ß√£o
 npm run build
 
 # Preview do build
@@ -205,17 +214,17 @@ npm run lint
 npm run test
 ```
 
-## DocumentaÁ„o
+## Documenta√ß√£o
 
 - [PRD](docs/PRD.md) - Product Requirements Document
 - [Arquitetura](docs/ARCHITECTURE.md)
 - [Base de Dados](docs/DATABASE.md)
 - [API](docs/API.md)
-- [SeguranÁa](docs/SECURITY.md)
+- [Seguran√ßa](docs/SECURITY.md)
 - [Testes](docs/TESTING.md)
 - [Roadmap](docs/ROADMAP.md)
 
-## LicenÁa
+## Licen√ßa
 
-Propriet·rio - AULIVEXA
+Propriet√°rio - AULIVEXA
 

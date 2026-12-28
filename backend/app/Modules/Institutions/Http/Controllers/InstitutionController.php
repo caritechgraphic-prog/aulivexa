@@ -4,26 +4,34 @@ namespace App\Modules\Institutions\Http\Controllers;
 
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\Branch;
-use App\Models\User;
-use App\Modules\Core\Models\TenantUser;
+use App\Modules\Core\Support\ModuleAccess;
+use App\Modules\Finance\Models\ExpenseCategory;
+use App\Modules\Users\Services\UserAccountService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use App\Http\Controllers\Controller;
 
 class InstitutionController extends Controller
 {
+    private const EXPENSE_CATEGORIES = ["SalÃ¡rios", "Material escolar", "ManutenÃ§Ã£o", "Ãgua e energia", "Transporte", "Outros"];
+
+    public function __construct(private readonly UserAccountService $accounts)
+    {
+    }
+
     /**
-     * Listar todas as instituições (Super Admin)
+     * Listar todas as instituiÃ§Ãµes (Super Admin)
      */
     public function index(Request $request): JsonResponse
     {
         $query = Tenant::query();
 
         // Filtros
-        if ($request->has("search")) {
+        if ($request->filled("search")) {
             $search = $request->search;
             $query->where(function ($q) use ($search) {
                 $q->where("name", "like", "%{$search}%")
@@ -32,11 +40,11 @@ class InstitutionController extends Controller
             });
         }
 
-        if ($request->has("status")) {
+        if ($request->filled("status")) {
             $query->where("status", $request->status);
         }
 
-        $institutions = $query->with(["branches", "users"])
+        $institutions = $query->withCount(["branches", "users"])
             ->orderBy("created_at", "desc")
             ->paginate($request->get("per_page", 15));
 
@@ -44,7 +52,7 @@ class InstitutionController extends Controller
     }
 
     /**
-     * Criar nova instituição
+     * Criar nova instituiÃ§Ã£o
      */
     public function store(Request $request): JsonResponse
     {
@@ -58,8 +66,8 @@ class InstitutionController extends Controller
             "settings" => "nullable|array",
             "status" => "sometimes|in:active,suspended,trial,cancelled",
             "trial_ends_at" => "nullable|date",
-            "domain" => "sometimes|string|unique:domains,domain",
-            "admin" => "sometimes|array",
+            "domain" => "nullable|string|unique:domains,domain",
+            "admin" => "nullable|array",
             "admin.name" => "required_with:admin|string|max:255",
             "admin.email" => "required_with:admin|email|unique:users,email",
             "admin.password" => "required_with:admin|string|min:8",
@@ -67,14 +75,14 @@ class InstitutionController extends Controller
 
         if ($validator->fails()) {
             return response()->json([
-                "message" => "Dados inválidos",
+                "message" => "Dados invÃ¡lidos",
                 "errors" => $validator->errors(),
             ], 422);
         }
 
         return DB::transaction(function () use ($request) {
             $tenant = Tenant::create([
-                "id" => \Illuminate\Support\Str::uuid(),
+                "id" => Str::uuid(),
                 "name" => $request->name,
                 "slug" => $request->slug,
                 "email" => $request->email,
@@ -86,7 +94,7 @@ class InstitutionController extends Controller
                 "trial_ends_at" => $request->trial_ends_at,
             ]);
 
-            // Criar domínio se fornecido
+            // Criar domÃ­nio se fornecido
             if ($request->domain) {
                 $tenant->domains()->create([
                     "domain" => $request->domain,
@@ -95,7 +103,7 @@ class InstitutionController extends Controller
 
             // Criar filial principal
             $mainBranch = Branch::create([
-                "id" => \Illuminate\Support\Str::uuid(),
+                "id" => Str::uuid(),
                 "tenant_id" => $tenant->id,
                 "name" => $request->name . " - Sede",
                 "slug" => "sede",
@@ -106,59 +114,50 @@ class InstitutionController extends Controller
                 "status" => "active",
             ]);
 
-            // Criar admin da instituição se fornecido
+            // Criar admin da instituiÃ§Ã£o se fornecido
             if ($request->admin) {
-                $adminUser = User::create([
-                    "name" => $request->admin["name"],
-                    "email" => $request->admin["email"],
-                    "password" => Hash::make($request->admin["password"]),
-                    "is_active" => true,
-                    "tenant_id" => $tenant->id,
-                    "branch_id" => $mainBranch->id,
-                ]);
-
-                TenantUser::create([
-                    "tenant_id" => $tenant->id,
-                    "user_id" => $adminUser->id,
-                    "branch_id" => $mainBranch->id,
-                    "role" => "admin",
-                    "is_active" => true,
-                ]);
-
-                $adminUser->assignRole("admin");
+                $this->accounts->create([...$request->admin, "branch_id" => $mainBranch->id], "admin", $tenant->id);
             }
 
-            // Criar ano letivo padrão
+            // Criar ano letivo padrÃ£o
             $currentYear = date("Y");
             $tenant->academicYears()->create([
-                "id" => \Illuminate\Support\Str::uuid(),
+                "id" => Str::uuid(),
                 "tenant_id" => $tenant->id,
                 "branch_id" => $mainBranch->id,
                 "name" => $currentYear,
-                "slug" => strtolower($currentYear),
+                "slug" => $currentYear,
                 "start_date" => $currentYear . "-01-01",
                 "end_date" => $currentYear . "-12-31",
                 "is_current" => true,
                 "status" => "active",
             ]);
 
+            foreach (self::EXPENSE_CATEGORIES as $category) {
+                ExpenseCategory::create([
+                    "tenant_id" => $tenant->id,
+                    "name" => $category,
+                    "slug" => Str::slug($category),
+                ]);
+            }
+
             return response()->json([
-                "message" => "Instituição criada com sucesso",
+                "message" => "InstituiÃ§Ã£o criada com sucesso",
                 "institution" => $tenant->load("branches", "domains", "academicYears"),
             ], 201);
         });
     }
 
     /**
-     * Mostrar instituição específica
+     * Mostrar instituiÃ§Ã£o especÃ­fica
      */
     public function show(Request $request, string $id): JsonResponse
     {
-        $tenant = Tenant::with(["branches", "domains", "academicYears", "users.roles"])->find($id);
+        $tenant = Tenant::with(["branches", "domains", "academicYears", "users.user:id,name,email,is_active"])->find($id);
 
         if (!$tenant) {
             return response()->json([
-                "message" => "Instituição não encontrada",
+                "message" => "InstituiÃ§Ã£o nÃ£o encontrada",
             ], 404);
         }
 
@@ -166,7 +165,7 @@ class InstitutionController extends Controller
     }
 
     /**
-     * Atualizar instituição
+     * Atualizar instituiÃ§Ã£o
      */
     public function update(Request $request, string $id): JsonResponse
     {
@@ -174,7 +173,7 @@ class InstitutionController extends Controller
 
         if (!$tenant) {
             return response()->json([
-                "message" => "Instituição não encontrada",
+                "message" => "InstituiÃ§Ã£o nÃ£o encontrada",
             ], 404);
         }
 
@@ -192,7 +191,7 @@ class InstitutionController extends Controller
 
         if ($validator->fails()) {
             return response()->json([
-                "message" => "Dados inválidos",
+                "message" => "Dados invÃ¡lidos",
                 "errors" => $validator->errors(),
             ], 422);
         }
@@ -203,13 +202,37 @@ class InstitutionController extends Controller
         ]));
 
         return response()->json([
-            "message" => "Instituição atualizada com sucesso",
+            "message" => "InstituiÃ§Ã£o atualizada com sucesso",
             "institution" => $tenant->load("branches", "domains"),
         ]);
     }
 
     /**
-     * Deletar instituição
+     * MÃ³dulos da instituiÃ§Ã£o que podem ser ligados ou desligados
+     */
+    public function modules(string $id): JsonResponse
+    {
+        return response()->json(["modules" => ModuleAccess::configurable(Tenant::findOrFail($id)->id)]);
+    }
+
+    /**
+     * Definir os mÃ³dulos ligados; os restantes ficam desligados
+     */
+    public function updateModules(Request $request, string $id): JsonResponse
+    {
+        $tenant = Tenant::findOrFail($id);
+        $data = $request->validate([
+            "modules" => "present|array",
+            "modules.*" => ["string", Rule::in(array_column(ModuleAccess::configurable($tenant->id), "name"))],
+        ]);
+
+        ModuleAccess::update($tenant->id, $data["modules"]);
+
+        return response()->json(["modules" => ModuleAccess::configurable($tenant->id)]);
+    }
+
+    /**
+     * Deletar instituiÃ§Ã£o
      */
     public function destroy(string $id): JsonResponse
     {
@@ -217,19 +240,20 @@ class InstitutionController extends Controller
 
         if (!$tenant) {
             return response()->json([
-                "message" => "Instituição não encontrada",
+                "message" => "InstituiÃ§Ã£o nÃ£o encontrada",
             ], 404);
         }
 
+        $tenant->domains()->delete();
         $tenant->delete();
 
         return response()->json([
-            "message" => "Instituição removida com sucesso",
+            "message" => "InstituiÃ§Ã£o removida com sucesso",
         ]);
     }
 
     /**
-     * Ativar instituição
+     * Ativar instituiÃ§Ã£o
      */
     public function activate(string $id): JsonResponse
     {
@@ -237,20 +261,20 @@ class InstitutionController extends Controller
 
         if (!$tenant) {
             return response()->json([
-                "message" => "Instituição não encontrada",
+                "message" => "InstituiÃ§Ã£o nÃ£o encontrada",
             ], 404);
         }
 
         $tenant->update(["status" => "active"]);
 
         return response()->json([
-            "message" => "Instituição ativada com sucesso",
+            "message" => "InstituiÃ§Ã£o ativada com sucesso",
             "institution" => $tenant,
         ]);
     }
 
     /**
-     * Suspender instituição
+     * Suspender instituiÃ§Ã£o
      */
     public function suspend(string $id): JsonResponse
     {
@@ -258,14 +282,14 @@ class InstitutionController extends Controller
 
         if (!$tenant) {
             return response()->json([
-                "message" => "Instituição não encontrada",
+                "message" => "InstituiÃ§Ã£o nÃ£o encontrada",
             ], 404);
         }
 
         $tenant->update(["status" => "suspended"]);
 
         return response()->json([
-            "message" => "Instituição suspensa com sucesso",
+            "message" => "InstituiÃ§Ã£o suspensa com sucesso",
             "institution" => $tenant,
         ]);
     }

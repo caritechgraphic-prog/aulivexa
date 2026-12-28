@@ -1,20 +1,20 @@
- <?php
- 
- namespace Database\Seeders;
- 
- use Illuminate\Database\Seeder;
- 
- class DatabaseSeeder extends Seeder
- {
-     /**
-      * Seed the application's database.
-      */
-     public function run(): void
-     {
-         $this->call([
-             CoreSeeder::class,
-             ModuleSeeder::class,
-             RolePermissionSeeder::class,
-         ]);
-     }
- }
+<?php
+
+namespace Database\Seeders;
+
+use Illuminate\Database\Seeder;
+
+class DatabaseSeeder extends Seeder
+{
+    /**
+     * Seed the application's database.
+     */
+    public function run(): void
+    {
+        $this->call([
+            CoreSeeder::class,
+            ModuleSeeder::class,
+            RolePermissionSeeder::class,
+        ]);
+    }
+}

@@ -1,12 +1,12 @@
- <?php
+<?php
  
  return [
  
      'models' => [
  
-         'permission' => \Spatie\Permission\Models\Permission::class,
+         'permission' => \App\Modules\Core\Models\Permission::class,
  
-         'role' => \Spatie\Permission\Models\Role::class,
+         'role' => \App\Modules\Core\Models\Role::class,
  
      ],
  

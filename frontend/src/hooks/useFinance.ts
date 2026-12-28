@@ -10,7 +10,7 @@ export interface Student {
   status: 'active' | 'inactive' | 'graduated' | 'transferred';
   enrollment_date: string;
   graduation_date?: string;
-  settings?: Record<string, any>;
+  settings?: Record<string, unknown>;
   created_at: string;
   updated_at: string;
   person?: {
@@ -126,7 +126,7 @@ export interface Invoice {
   issue_date?: string;
   paid_at?: string;
   pdf_url?: string;
-  settings?: Record<string, any>;
+  settings?: Record<string, unknown>;
   created_at: string;
   updated_at: string;
   subscription?: {

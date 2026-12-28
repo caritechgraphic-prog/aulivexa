@@ -14,6 +14,7 @@ node_modules/
 /backend/storage/framework/sessions/*
 /backend/storage/framework/views/*
 /backend/storage/logs/*.log
+/backend/database/*.sqlite*
 
 # Local/editor/OS files
 .DS_Store

@@ -12,6 +12,8 @@ return new class extends Migration
             $table->uuid("id")->primary();
             $table->uuid("tenant_id");
             $table->foreign("tenant_id")->references("id")->on("tenants")->onDelete("cascade");
+            $table->uuid("education_level_id")->nullable();
+            $table->foreign("education_level_id")->references("id")->on("education_levels")->onDelete("set null");
             $table->string("name");
             $table->string("slug");
             $table->string("code")->nullable();

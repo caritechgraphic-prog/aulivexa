@@ -2,356 +2,183 @@
 
 namespace App\Modules\Timetables\Http\Controllers;
 
-use App\Modules\Timetables\Models\Timetable;
+use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Modules\Academic\Models\ClassGroup;
 use App\Modules\Academic\Models\CourseOffering;
-use App\Modules\Academic\Models\Classroom;
-use App\Models\User;
-use Illuminate\Http\Request;
+use App\Modules\Core\Support\TenantContext;
+use App\Modules\Timetables\Models\Timetable;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\Validator;
-use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 
 class TimetableController extends Controller
 {
+    private const RELATIONS = ["classGroup", "courseOffering.subject", "teacher:id,name,email", "classroom"];
+
+    private const DAYS = [
+        1 => "Segunda-feira",
+        2 => "Terça-feira",
+        3 => "Quarta-feira",
+        4 => "Quinta-feira",
+        5 => "Sexta-feira",
+        6 => "Sábado",
+        7 => "Domingo",
+    ];
+
     public function index(Request $request): JsonResponse
     {
-        $validator = Validator::make($request->all(), [
-            'class_group_id' => 'sometimes|uuid|exists:class_groups,id',
-            'teacher_id' => 'sometimes|uuid|exists:users,id',
-            'classroom_id' => 'sometimes|uuid|exists:classrooms,id',
-            'day_of_week' => 'sometimes|integer|min:1|max:7',
-            'per_page' => 'sometimes|integer|min:1|max:100',
-        ]);
+        $request->validate(["per_page" => "sometimes|integer|min:1|max:200"]);
+        $query = Timetable::with(self::RELATIONS);
 
-        if ($validator->fails()) {
-            return response()->json([
-                'message' => 'Parametros invalidos',
-                'errors' => $validator->errors(),
-            ], 422);
+        foreach (["class_group_id", "teacher_id", "classroom_id", "day_of_week"] as $column) {
+            $query->when($request->query($column), fn ($q, $value) => $q->where($column, $value));
         }
 
-        $query = Timetable::query()
-            ->with(['classGroup', 'courseOffering.subject', 'teacher', 'classroom'])
-            ->where('tenant_id', $request->user()->tenant_id);
-
-        if ($request->class_group_id) {
-            $query->where('class_group_id', $request->class_group_id);
-        }
-
-        if ($request->teacher_id) {
-            $query->where('teacher_id', $request->teacher_id);
-        }
-
-        if ($request->classroom_id) {
-            $query->where('classroom_id', $request->classroom_id);
-        }
-
-        if ($request->day_of_week) {
-            $query->where('day_of_week', $request->day_of_week);
-        }
-
-        $perPage = $request->per_page ?? 50;
-        $timetables = $query->orderBy('day_of_week')->orderBy('start_time')->paginate($perPage);
-
-        return response()->json($timetables);
+        return response()->json($query->orderBy("day_of_week")
+            ->orderBy("start_time")
+            ->paginate((int) $request->query("per_page", 50)));
     }
 
     public function store(Request $request): JsonResponse
     {
-        $validator = Validator::make($request->all(), [
-            'class_group_id' => 'required|uuid|exists:class_groups,id',
-            'course_offering_id' => 'required|uuid|exists:course_offerings,id',
-            'teacher_id' => 'required|uuid|exists:users,id',
-            'classroom_id' => 'required|uuid|exists:classrooms,id',
-            'day_of_week' => 'required|integer|min:1|max:7',
-            'start_time' => 'required|date_format:H:i',
-            'end_time' => 'required|date_format:H:i|after:start_time',
-            'effective_from' => 'required|date',
-            'effective_until' => 'nullable|date|after_or_equal:effective_from',
-            'is_recurring' => 'sometimes|boolean',
-            'notes' => 'nullable|string',
-        ]);
+        $slot = new Timetable(["is_recurring" => true, ...$request->validate($this->rules())]);
 
-        if ($validator->fails()) {
-            return response()->json([
-                'message' => 'Dados invalidos',
-                'errors' => $validator->errors(),
-            ], 422);
-        }
-
-        // Verificar conflitos de horario
-        $conflicts = $this->checkConflicts($request, null);
-        if (!empty($conflicts)) {
-            return response()->json([
-                'message' => 'Conflito de horario detectado',
-                'conflicts' => $conflicts,
-            ], 422);
-        }
-
-        $timetable = Timetable::create([
-            'tenant_id' => $request->user()->tenant_id,
-            'class_group_id' => $request->class_group_id,
-            'course_offering_id' => $request->course_offering_id,
-            'teacher_id' => $request->teacher_id,
-            'classroom_id' => $request->classroom_id,
-            'day_of_week' => $request->day_of_week,
-            'start_time' => $request->start_time,
-            'end_time' => $request->end_time,
-            'effective_from' => $request->effective_from,
-            'effective_until' => $request->effective_until,
-            'is_recurring' => $request->is_recurring ?? true,
-            'notes' => $request->notes,
-        ]);
-
-        return response()->json($timetable->load(['classGroup', 'courseOffering.subject', 'teacher', 'classroom']), 201);
+        return $this->save($slot, 201);
     }
 
-    public function show(Request $request, string $id): JsonResponse
+    public function show(string $id): JsonResponse
     {
-        $timetable = Timetable::where('tenant_id', $request->user()->tenant_id)
-            ->with(['classGroup', 'courseOffering.subject', 'teacher', 'classroom'])
-            ->findOrFail($id);
-
-        return response()->json($timetable);
+        return response()->json(Timetable::with(self::RELATIONS)->findOrFail($id));
     }
 
     public function update(Request $request, string $id): JsonResponse
     {
-        $timetable = Timetable::where('tenant_id', $request->user()->tenant_id)->findOrFail($id);
+        $slot = Timetable::findOrFail($id);
+        $slot->fill($request->validate(array_map(fn ($rule) => "sometimes|{$rule}", $this->rules())));
 
-        $validator = Validator::make($request->all(), [
-            'class_group_id' => 'sometimes|uuid|exists:class_groups,id',
-            'course_offering_id' => 'sometimes|uuid|exists:course_offerings,id',
-            'teacher_id' => 'sometimes|uuid|exists:users,id',
-            'classroom_id' => 'sometimes|uuid|exists:classrooms,id',
-            'day_of_week' => 'sometimes|integer|min:1|max:7',
-            'start_time' => 'sometimes|date_format:H:i',
-            'end_time' => 'sometimes|date_format:H:i|after:start_time',
-            'effective_from' => 'sometimes|date',
-            'effective_until' => 'nullable|date|after_or_equal:effective_from',
-            'is_recurring' => 'sometimes|boolean',
-            'notes' => 'nullable|string',
+        return $this->save($slot);
+    }
+
+    public function destroy(string $id): JsonResponse
+    {
+        Timetable::findOrFail($id)->delete();
+
+        return response()->json(["message" => "Horário removido com sucesso"]);
+    }
+
+    public function byClassGroup(string $classGroupId): JsonResponse
+    {
+        return response()->json([
+            "class_group" => ClassGroup::findOrFail($classGroupId),
+            "schedule" => $this->schedule("class_group_id", $classGroupId),
         ]);
+    }
 
-        if ($validator->fails()) {
+    public function byTeacher(string $teacherId): JsonResponse
+    {
+        $teacher = User::where("tenant_id", TenantContext::id())->findOrFail($teacherId, ["id", "name", "email"]);
+
+        return response()->json([
+            "teacher" => $teacher,
+            "schedule" => $this->schedule("teacher_id", $teacherId),
+        ]);
+    }
+
+    private function rules(): array
+    {
+        return [
+            "class_group_id" => "required|uuid|tenant_exists:class_groups",
+            "course_offering_id" => "required|uuid|tenant_exists:course_offerings",
+            "teacher_id" => "required|uuid|tenant_exists:users",
+            "classroom_id" => "required|uuid|tenant_exists:classrooms",
+            "day_of_week" => "required|integer|min:1|max:7",
+            "start_time" => "required|date_format:H:i",
+            "end_time" => "required|date_format:H:i",
+            "effective_from" => "required|date",
+            "effective_until" => "nullable|date",
+            "is_recurring" => "sometimes|boolean",
+            "notes" => "nullable|string",
+        ];
+    }
+
+    private function save(Timetable $slot, int $status = 200): JsonResponse
+    {
+        if ($slot->end_time <= $slot->start_time) {
+            throw ValidationException::withMessages(["end_time" => "O fim deve ser depois do início."]);
+        }
+
+        if ($slot->effective_until && $slot->effective_until->lt($slot->effective_from)) {
+            throw ValidationException::withMessages(["effective_until" => "A data final deve ser posterior à inicial."]);
+        }
+
+        if (!CourseOffering::whereKey($slot->course_offering_id)->where("class_group_id", $slot->class_group_id)->exists()) {
+            throw ValidationException::withMessages(["course_offering_id" => "Esta disciplina não é lecionada na turma."]);
+        }
+
+        if ($conflicts = $this->conflicts($slot)) {
             return response()->json([
-                'message' => 'Dados invalidos',
-                'errors' => $validator->errors(),
+                "message" => "Conflito de horário: " . implode("; ", array_column($conflicts, "message")),
+                "conflicts" => $conflicts,
             ], 422);
         }
 
-        // Verificar conflitos (excluindo o proprio registro)
-        $conflicts = $this->checkConflicts($request, $id);
-        if (!empty($conflicts)) {
-            return response()->json([
-                'message' => 'Conflito de horario detectado',
-                'conflicts' => $conflicts,
-            ], 422);
-        }
+        $slot->save();
 
-        $timetable->update($request->only([
-            'class_group_id',
-            'course_offering_id',
-            'teacher_id',
-            'classroom_id',
-            'day_of_week',
-            'start_time',
-            'end_time',
-            'effective_from',
-            'effective_until',
-            'is_recurring',
-            'notes',
-        ]));
-
-        return response()->json($timetable->load(['classGroup', 'courseOffering.subject', 'teacher', 'classroom']));
+        return response()->json($slot->load(self::RELATIONS), $status);
     }
 
-    public function destroy(Request $request, string $id): JsonResponse
+    private function conflicts(Timetable $slot): array
     {
-        $timetable = Timetable::where('tenant_id', $request->user()->tenant_id)->findOrFail($id);
-        $timetable->delete();
-
-        return response()->json(['message' => 'Horario removido com sucesso']);
-    }
-
-    public function byClassGroup(Request $request, string $classGroupId): JsonResponse
-    {
-        $classGroup = ClassGroup::where('tenant_id', $request->user()->tenant_id)->findOrFail($classGroupId);
-
-        $timetables = Timetable::where('tenant_id', $request->user()->tenant_id)
-            ->where('class_group_id', $classGroupId)
-            ->with(['courseOffering.subject', 'teacher', 'classroom'])
-            ->orderBy('day_of_week')
-            ->orderBy('start_time')
-            ->get()
-            ->groupBy('day_of_week');
-
-        $days = [
-            1 => 'Segunda-feira',
-            2 => 'Terca-feira',
-            3 => 'Quarta-feira',
-            4 => 'Quinta-feira',
-            5 => 'Sexta-feira',
-            6 => 'Sabado',
-            7 => 'Domingo',
+        $checks = [
+            "teacher_id" => ["teacher", "Professor já possui aula neste horário"],
+            "classroom_id" => ["classroom", "Sala já possui aula neste horário"],
+            "class_group_id" => ["class_group", "Turma já possui aula neste horário"],
         ];
-
-        $schedule = [];
-        foreach ($days as $key => $name) {
-            $schedule[$key] = [
-                'day' => $key,
-                'name' => $name,
-                'slots' => $timetables->get($key, collect())->map(function ($t) {
-                    return [
-                        'id' => $t->id,
-                        'subject' => $t->courseOffering->subject->name ?? 'N/A',
-                        'teacher' => $t->teacher->name ?? 'N/A',
-                        'classroom' => $t->classroom->name ?? 'N/A',
-                        'start_time' => $t->start_time,
-                        'end_time' => $t->end_time,
-                    ];
-                })->values(),
-            ];
-        }
-
-        return response()->json([
-            'class_group' => $classGroup,
-            'schedule' => $schedule,
-        ]);
-    }
-
-    public function byTeacher(Request $request, string $teacherId): JsonResponse
-    {
-        $teacher = User::where('tenant_id', $request->user()->tenant_id)->findOrFail($teacherId);
-
-        $timetables = Timetable::where('tenant_id', $request->user()->tenant_id)
-            ->where('teacher_id', $teacherId)
-            ->with(['classGroup', 'courseOffering.subject', 'classroom'])
-            ->orderBy('day_of_week')
-            ->orderBy('start_time')
-            ->get()
-            ->groupBy('day_of_week');
-
-        $days = [
-            1 => 'Segunda-feira',
-            2 => 'Terca-feira',
-            3 => 'Quarta-feira',
-            4 => 'Quinta-feira',
-            5 => 'Sexta-feira',
-            6 => 'Sabado',
-            7 => 'Domingo',
-        ];
-
-        $schedule = [];
-        foreach ($days as $key => $name) {
-            $schedule[$key] = [
-                'day' => $key,
-                'name' => $name,
-                'slots' => $timetables->get($key, collect())->map(function ($t) {
-                    return [
-                        'id' => $t->id,
-                        'class_group' => $t->classGroup->name ?? 'N/A',
-                        'subject' => $t->courseOffering->subject->name ?? 'N/A',
-                        'classroom' => $t->classroom->name ?? 'N/A',
-                        'start_time' => $t->start_time,
-                        'end_time' => $t->end_time,
-                    ];
-                })->values(),
-            ];
-        }
-
-        return response()->json([
-            'teacher' => $teacher,
-            'schedule' => $schedule,
-        ]);
-    }
-
-    private function checkConflicts(Request $request, ?string $excludeId = null): array
-    {
         $conflicts = [];
 
-        // Conflito de professor
-        $teacherConflict = Timetable::where('tenant_id', $request->user()->tenant_id)
-            ->where('teacher_id', $request->teacher_id)
-            ->where('day_of_week', $request->day_of_week)
-            ->where(function ($query) use ($request) {
-                $query->where('start_time', '<', $request->end_time)
-                    ->where('end_time', '>', $request->start_time);
-            })
-            ->where(function ($query) use ($request) {
-                $query->where('effective_from', '<=', $request->effective_from)
-                    ->where(function ($q) use ($request) {
-                        $q->whereNull('effective_until')
-                            ->orWhere('effective_until', '>=', $request->effective_from);
-                    });
-            })
-            ->when($excludeId, fn($q) => $q->where('id', '!=', $excludeId))
-            ->with(['classGroup', 'courseOffering.subject', 'classroom'])
-            ->first();
+        foreach ($checks as $column => [$type, $message]) {
+            $existing = Timetable::with(self::RELATIONS)
+                ->where($column, $slot->{$column})
+                ->where("day_of_week", $slot->day_of_week)
+                ->where("start_time", "<", $slot->end_time)
+                ->where("end_time", ">", $slot->start_time)
+                ->where(fn ($q) => $q->whereNull("effective_until")
+                    ->orWhere("effective_until", ">=", $slot->effective_from->toDateString()))
+                ->when($slot->effective_until, fn ($q, $until) => $q->where("effective_from", "<=", $until->toDateString()))
+                ->when($slot->exists, fn ($q) => $q->whereKeyNot($slot->id))
+                ->first();
 
-        if ($teacherConflict) {
-            $conflicts[] = [
-                'type' => 'teacher',
-                'message' => 'Professor ja possui aula neste horario',
-                'conflicting_timetable' => $teacherConflict,
-            ];
-        }
-
-        // Conflito de sala
-        $classroomConflict = Timetable::where('tenant_id', $request->user()->tenant_id)
-            ->where('classroom_id', $request->classroom_id)
-            ->where('day_of_week', $request->day_of_week)
-            ->where(function ($query) use ($request) {
-                $query->where('start_time', '<', $request->end_time)
-                    ->where('end_time', '>', $request->start_time);
-            })
-            ->where(function ($query) use ($request) {
-                $query->where('effective_from', '<=', $request->effective_from)
-                    ->where(function ($q) use ($request) {
-                        $q->whereNull('effective_until')
-                            ->orWhere('effective_until', '>=', $request->effective_from);
-                    });
-            })
-            ->when($excludeId, fn($q) => $q->where('id', '!=', $excludeId))
-            ->with(['classGroup', 'courseOffering.subject', 'teacher'])
-            ->first();
-
-        if ($classroomConflict) {
-            $conflicts[] = [
-                'type' => 'classroom',
-                'message' => 'Sala ja possui aula neste horario',
-                'conflicting_timetable' => $classroomConflict,
-            ];
-        }
-
-        // Conflito de turma
-        $classGroupConflict = Timetable::where('tenant_id', $request->user()->tenant_id)
-            ->where('class_group_id', $request->class_group_id)
-            ->where('day_of_week', $request->day_of_week)
-            ->where(function ($query) use ($request) {
-                $query->where('start_time', '<', $request->end_time)
-                    ->where('end_time', '>', $request->start_time);
-            })
-            ->where(function ($query) use ($request) {
-                $query->where('effective_from', '<=', $request->effective_from)
-                    ->where(function ($q) use ($request) {
-                        $q->whereNull('effective_until')
-                            ->orWhere('effective_until', '>=', $request->effective_from);
-                    });
-            })
-            ->when($excludeId, fn($q) => $q->where('id', '!=', $excludeId))
-            ->with(['courseOffering.subject', 'teacher', 'classroom'])
-            ->first();
-
-        if ($classGroupConflict) {
-            $conflicts[] = [
-                'type' => 'class_group',
-                'message' => 'Turma ja possui aula neste horario',
-                'conflicting_timetable' => $classGroupConflict,
-            ];
+            if ($existing) {
+                $conflicts[] = ["type" => $type, "message" => $message, "conflicting_timetable" => $existing];
+            }
         }
 
         return $conflicts;
+    }
+
+    private function schedule(string $column, string $id): Collection
+    {
+        $slots = Timetable::with(self::RELATIONS)
+            ->where($column, $id)
+            ->where(fn ($q) => $q->whereNull("effective_until")->orWhere("effective_until", ">=", today()->toDateString()))
+            ->orderBy("start_time")
+            ->get()
+            ->groupBy("day_of_week");
+
+        return collect(self::DAYS)->map(fn (string $name, int $day) => [
+            "day" => $day,
+            "name" => $name,
+            "slots" => $slots->get($day, collect())->map(fn (Timetable $slot) => [
+                "id" => $slot->id,
+                "class_group" => $slot->classGroup->name ?? "N/A",
+                "subject" => $slot->courseOffering->subject->name ?? "N/A",
+                "teacher" => $slot->teacher->name ?? "N/A",
+                "classroom" => $slot->classroom->name ?? "N/A",
+                "start_time" => $slot->start_time,
+                "end_time" => $slot->end_time,
+            ])->values(),
+        ]);
     }
 }

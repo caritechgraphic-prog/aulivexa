@@ -1,325 +1,142 @@
-import { useState, useEffect } from "react";
-import { useMessages, useMessageUnreadCount, useCreateMessage, useMarkMessageAsRead, useDeleteMessage } from "@/hooks/useCommunication";
-import type { Message, MessageFolder, StoreMessageRequest } from "@/types/communication";
+import { useState, type FormEvent } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { FormModal } from "@/components/resource/FormModal";
+import { ResourcePage } from "@/components/resource/ResourcePage";
+import { Tabs } from "@/components/resource/Tabs";
+import { ErrorBox, inputClass, Loading, Modal, primaryButton } from "@/components/resource/ui";
 import { useAuth } from "@/contexts/AuthContext";
+import { formatDateTime } from "@/lib/format";
+import { apiError } from "@/lib/resource";
+import { sources } from "@/lib/sources";
+import { api } from "@/services/api";
 
-const FOLDERS: { value: MessageFolder; label: string; icon: string }[] = [
-  { value: "inbox", label: "Entrada", icon: "fas fa-inbox" },
-  { value: "sent", label: "Enviadas", icon: "fas fa-paper-plane" },
-  { value: "archived", label: "Arquivadas", icon: "fas fa-archive" },
-];
+interface Message {
+  id: string;
+  sender_id: string;
+  recipient_id: string;
+  subject: string;
+  body: string;
+  read_at?: string | null;
+  created_at: string;
+  sender?: { name: string };
+  recipient?: { name: string };
+  replies?: Message[];
+  /** A mensagem inicial foi removida por este utilizador; só restam respostas posteriores. */
+  removed?: boolean;
+}
 
-export function MessagesPage() {
+function Conversation({ id, onClose }: { id: string; onClose: () => void }) {
   const { user } = useAuth();
-  const [activeFolder, setActiveFolder] = useState<MessageFolder>("inbox");
-  const [showCompose, setShowCompose] = useState(false);
-  const [composeForm, setComposeForm] = useState<StoreMessageRequest>({
-    recipient_id: "",
-    subject: "",
-    body: "",
+  const queryClient = useQueryClient();
+  const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const conversation = useQuery({
+    queryKey: ["message", id],
+    queryFn: async () => {
+      const { data } = await api.get<Message>(`/v1/messages/${id}`);
+      // Abrir marca como lida: atualiza a lista e o contador.
+      queryClient.invalidateQueries({ queryKey: ["unread"] });
+      queryClient.invalidateQueries({ queryKey: ["resource", "messages"] });
+      return data;
+    },
   });
-  const [selectedMessage, setSelectedMessage] = useState<Message | null>(null);
-  const [replyForm, setReplyForm] = useState<StoreMessageRequest>({
-    recipient_id: "",
-    subject: "",
-    body: "",
-  });
+  const root = conversation.data;
+  const thread = root ? [...(root.removed ? [] : [root]), ...(root.replies ?? [])].sort((a, b) => a.created_at.localeCompare(b.created_at)) : [];
 
-  const { data, isLoading, error, refetch } = useMessages({ folder: activeFolder });
-  const { data: unreadData } = useMessageUnreadCount();
-  const createMutation = useCreateMessage();
-  const markAsReadMutation = useMarkMessageAsRead();
-  const deleteMutation = useDeleteMessage();
-
-  const handleComposeSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    createMutation.mutate(composeForm, {
-      onSuccess: () => {
-        setShowCompose(false);
-        setComposeForm({ recipient_id: "", subject: "", body: "" });
-        refetch();
-      },
-    });
-  };
-
-  const handleReply = (message: Message) => {
-    setSelectedMessage(message);
-    setReplyForm({
-      recipient_id: message.sender_id,
-      subject: message.subject.startsWith("Re: ") ? message.subject : `Re: ${message.subject}`,
-      body: "",
-      parent_id: message.id,
-    });
-  };
-
-  const handleReplySubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedMessage) return;
-    createMutation.mutate(replyForm, {
-      onSuccess: () => {
-        setSelectedMessage(null);
-        setReplyForm({ recipient_id: "", subject: "", body: "" });
-        refetch();
-      },
-    });
-  };
-
-  const handleDelete = (id: string) => {
-    if (confirm("Tem certeza que deseja excluir esta mensagem?")) {
-      deleteMutation.mutate(id);
+  const reply = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    setSending(true);
+    setError(null);
+    try {
+      await api.post("/v1/messages", {
+        parent_id: root!.id,
+        recipient_id: root!.sender_id === user?.id ? root!.recipient_id : root!.sender_id,
+        subject: root!.subject.startsWith("Re: ") ? root!.subject : `Re: ${root!.subject}`,
+        body: new FormData(form).get("body"),
+      });
+      form.reset();
+      await queryClient.invalidateQueries({ queryKey: ["message", id] });
+    } catch (err) {
+      setError(apiError(err));
+    } finally {
+      setSending(false);
     }
   };
 
-  if (isLoading) return <div className="flex items-center justify-center h-64"><i className="fas fa-spinner fa-spin text-3xl text-primary-500" /></div>;
-  if (error) return <div className="text-red-600 p-4">Erro ao carregar mensagens</div>;
+  return (
+    <Modal title={root?.subject ?? "Mensagem"} onClose={onClose}>
+      <ErrorBox message={error ?? (conversation.error ? apiError(conversation.error) : null)} />
+      {conversation.isLoading && <Loading />}
+      <div className="space-y-4 max-h-[50vh] overflow-y-auto">
+        {thread.map((message) => (
+          <div key={message.id} className={`p-4 rounded-lg ${message.sender_id === user?.id ? "bg-primary-50 ml-8" : "bg-gray-50 mr-8"}`}>
+            <p className="text-xs text-gray-500 mb-1">{message.sender?.name} · {formatDateTime(message.created_at)}</p>
+            <p className="whitespace-pre-wrap text-gray-900">{message.body}</p>
+          </div>
+        ))}
+      </div>
+      {root && (
+        <form onSubmit={reply} className="mt-4 space-y-3">
+          <textarea name="body" rows={3} required placeholder="Escreva uma resposta..." aria-label="Resposta" className={inputClass} />
+          <button type="submit" disabled={sending} className={primaryButton}>{sending ? "Enviando..." : "Responder"}</button>
+        </form>
+      )}
+    </Modal>
+  );
+}
 
-  const showPagination = data && data.last_page > 1;
-  const paginationElement = showPagination ? (
-    <div className="px-6 py-4 border-t border-gray-200 flex justify-center">
-      <nav className="flex items-center space-x-2">
-        <button
-          onClick={() => refetch()}
-          className="px-3 py-1 border border-gray-300 rounded-md text-sm"
-        >
-          <i className="fas fa-sync-alt mr-1" />
-          Atualizar
-        </button>
-      </nav>
-    </div>
-  ) : null;
+export function MessagesPage() {
+  const { user, hasPermission } = useAuth();
+  const queryClient = useQueryClient();
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [composing, setComposing] = useState(false);
+  const unread = (message: Message) => [message, ...(message.replies ?? [])].some((m) => m.recipient_id === user?.id && !m.read_at);
+
+  const folder = (name: "inbox" | "sent", title: string) => (
+    <ResourcePage<Message>
+      title={title}
+      endpoint="messages"
+      params={{ folder: name }}
+      columns={[
+        {
+          header: "Assunto",
+          render: (m) => (
+            <button type="button" onClick={() => setOpenId(m.id)} className={`text-left text-primary-700 hover:underline ${unread(m) ? "font-bold" : ""}`}>
+              {m.subject}{m.replies?.length ? ` (${m.replies.length + (m.removed ? 0 : 1)})` : ""}
+            </button>
+          ),
+        },
+        { header: "De", render: (m) => m.sender?.name },
+        { header: "Para", render: (m) => m.recipient?.name },
+        { header: "Data", render: (m) => formatDateTime(m.created_at) },
+      ]}
+      actions={[{ label: "Excluir", danger: true, method: "delete", url: (m) => `messages/${m.id}`, confirm: "Excluir esta conversa da sua caixa? O outro participante continua a vê-la." }]}
+    />
+  );
 
   return (
-    <div className="p-6">
-      <div className="mb-6 flex justify-between items-center">
-        <h1 className="text-2xl font-bold text-gray-900">Mensagens</h1>
-        <button
-          onClick={() => setShowCompose(true)}
-          className="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
-        >
-          <i className="fas fa-plus mr-2" />
-          Nova Mensagem
-        </button>
-      </div>
-
-      <div className="mb-6 bg-white rounded-lg shadow p-4">
-        <div className="flex space-x-4">
-          {FOLDERS.map((folder) => (
-            <button
-              key={folder.value}
-              onClick={() => setActiveFolder(folder.value)}
-              className={`flex items-center space-x-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
-                activeFolder === folder.value
-                  ? "bg-blue-600 text-white"
-                  : "text-gray-700 hover:bg-gray-100"
-              }`}
-            >
-              <i className={`${folder.icon} w-5 h-5`} />
-              <span>{folder.label}</span>
-              {folder.value === "inbox" && unreadData && unreadData.unread_count > 0 && (
-                <span className="px-2 py-0.5 text-xs bg-white text-blue-600 rounded-full">
-                  {unreadData.unread_count}
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="bg-white rounded-lg shadow overflow-hidden">
-        {data?.data.length === 0 ? (
-          <div className="p-8 text-center text-gray-500">
-            {activeFolder === "inbox"
-              ? "Nenhuma mensagem na caixa de entrada"
-              : activeFolder === "sent"
-              ? "Nenhuma mensagem enviada"
-              : "Nenhuma mensagem arquivada"}
-          </div>
-        ) : (
-          <>
-            <div className="divide-y divide-gray-200">
-              {data?.data.map((message) => (
-              <button
-                key={message.id}
-                onClick={() => {
-                  if (message.recipient_id === user?.id && !message.read_at) {
-                    markAsReadMutation.mutate(message.id);
-                  }
-                }}
-                className={`w-full text-left p-4 hover:bg-gray-50 transition-colors flex items-center space-x-3 ${
-                  message.recipient_id === user?.id && !message.read_at ? "bg-blue-50" : ""
-                }`}
-              >
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between">
-                    <h3 className={`font-medium ${message.recipient_id === user?.id && !message.read_at ? "font-bold" : ""} text-gray-900`}>
-                      {message.subject}
-                    </h3>
-                    <span className="text-sm text-gray-500">
-                      {new Date(message.created_at).toLocaleDateString("pt-BR", {
-                        day: "2-digit",
-                        month: "2-digit",
-                        year: "numeric",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </span>
-                  </div>
-                  <div className="mt-1 flex items-center text-sm text-gray-500 space-x-3">
-                    <span>
-                      {activeFolder === "sent"
-                        ? `Para: ${message.recipient?.name || "N/A"}`
-                        : `De: ${message.sender?.name || "N/A"}`}
-                    </span>
-                    {message.parent_id && (
-                      <span className="inline-flex px-2 py-0.5 text-xs bg-gray-100 text-gray-600 rounded">
-                        Resposta
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleDelete(message.id);
-                  }}
-                  disabled={deleteMutation.isPending}
-                  className="p-2 text-gray-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition-colors"
-                >
-                  <i className="fas fa-trash w-5 h-5" />
-                </button>
-              </button>
-            ))}
-          </div>
-          {paginationElement ? paginationElement : null}
-        </>)}
-      </div>
-
-      {showCompose && (
-        <div className="fixed inset-0 z-50 overflow-y-auto">
-          <div className="flex min-h-full items-center justify-center p-4">
-            <div className="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" onClick={() => setShowCompose(false)} />
-            <div className="relative bg-white rounded-lg shadow-xl max-w-2xl w-full p-6">
-              <div className="flex justify-between items-center mb-4">
-                <h2 className="text-xl font-bold">Nova Mensagem</h2>
-                <button onClick={() => setShowCompose(false)} className="text-gray-400 hover:text-gray-600">
-                  <i className="fas fa-times w-6 h-6" />
-                </button>
-              </div>
-              <form onSubmit={handleComposeSubmit}>
-                <div className="mb-4">
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Destinatário</label>
-                  <select
-                    value={composeForm.recipient_id}
-                    onChange={(e) => setComposeForm({ ...composeForm, recipient_id: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    required
-                  >
-                    <option value="">Selecione um destinatário</option>
-                  </select>
-                </div>
-                <div className="mb-4">
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Assunto</label>
-                  <input
-                    type="text"
-                    value={composeForm.subject}
-                    onChange={(e) => setComposeForm({ ...composeForm, subject: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    required
-                  />
-                </div>
-                <div className="mb-4">
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Mensagem</label>
-                  <textarea
-                    value={composeForm.body}
-                    onChange={(e) => setComposeForm({ ...composeForm, body: e.target.value })}
-                    rows={6}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    required
-                  />
-                </div>
-                <div className="flex justify-end space-x-3">
-                  <button
-                    type="button"
-                    onClick={() => setShowCompose(false)}
-                    className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={createMutation.isPending}
-                    className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50"
-                  >
-                    {createMutation.isPending ? "Enviando..." : "Enviar"}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </div>
+    <div className="space-y-6">
+      {hasPermission("communication.send") && (
+        <button type="button" onClick={() => setComposing(true)} className={primaryButton}><i className="fas fa-pen mr-2" />Nova Mensagem</button>
       )}
-
-      {selectedMessage && (
-        <div className="fixed inset-0 z-50 overflow-y-auto">
-          <div className="flex min-h-full items-center justify-center p-4">
-            <div className="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" onClick={() => setSelectedMessage(null)} />
-            <div className="relative bg-white rounded-lg shadow-xl max-w-2xl w-full p-6">
-              <div className="flex justify-between items-center mb-4">
-                <h2 className="text-xl font-bold">Responder: {selectedMessage.subject}</h2>
-                <button onClick={() => setSelectedMessage(null)} className="text-gray-400 hover:text-gray-600">
-                  <i className="fas fa-times w-6 h-6" />
-                </button>
-              </div>
-              <form onSubmit={handleReplySubmit}>
-                <div className="mb-4">
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Para</label>
-                  <input
-                    type="text"
-                    value={selectedMessage.sender?.name || ""}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50"
-                    readOnly
-                  />
-                </div>
-                <div className="mb-4">
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Assunto</label>
-                  <input
-                    type="text"
-                    value={replyForm.subject}
-                    onChange={(e) => setReplyForm({ ...replyForm, subject: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    required
-                  />
-                </div>
-                <div className="mb-4">
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Mensagem</label>
-                  <textarea
-                    value={replyForm.body}
-                    onChange={(e) => setReplyForm({ ...replyForm, body: e.target.value })}
-                    rows={6}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    required
-                  />
-                </div>
-                <div className="flex justify-end space-x-3">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedMessage(null)}
-                    className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={createMutation.isPending}
-                    className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50"
-                  >
-                    {createMutation.isPending ? "Enviando..." : "Responder"}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </div>
+      <Tabs tabs={[{ id: "entrada", label: "Entrada", content: folder("inbox", "Caixa de entrada") }, { id: "enviadas", label: "Enviadas", content: folder("sent", "Enviadas") }]} />
+      {openId && <Conversation id={openId} onClose={() => setOpenId(null)} />}
+      {composing && (
+        <FormModal
+          title="Nova Mensagem"
+          submitLabel="Enviar"
+          fields={[
+            { name: "recipient_id", label: "Destinatário", type: "select", source: sources.people, required: true, wide: true },
+            { name: "subject", label: "Assunto", required: true, wide: true },
+            { name: "body", label: "Mensagem", type: "textarea", required: true },
+          ]}
+          onClose={() => setComposing(false)}
+          onSubmit={async (payload) => {
+            await api.post("/v1/messages", payload);
+            await queryClient.invalidateQueries();
+          }}
+        />
       )}
     </div>
   );

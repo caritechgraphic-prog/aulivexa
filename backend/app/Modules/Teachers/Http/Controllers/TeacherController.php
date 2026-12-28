@@ -2,210 +2,135 @@
 
 namespace App\Modules\Teachers\Http\Controllers;
 
-use App\Modules\Teachers\Models\Teacher;
-use App\Models\User;
-use App\Modules\Core\Models\Tenant;
-use App\Modules\Core\Models\Branch;
-use Illuminate\Http\Request;
-use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Validator;
 use App\Http\Controllers\Controller;
+use App\Modules\Subscriptions\Services\PlanLimits;
+use App\Modules\Teachers\Models\Teacher;
+use App\Modules\Users\Services\UserAccountService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 
 class TeacherController extends Controller
 {
-    /**
-     * Listar professores
-     */
+    private const RELATIONS = ["user", "branch:id,name,slug"];
+    private const EMPLOYMENT = ["employee_number", "hire_date", "qualification", "specialization", "department", "branch_id", "status"];
+
+    public function __construct(private readonly UserAccountService $accounts)
+    {
+    }
+
     public function index(Request $request): JsonResponse
     {
-        $query = Teacher::with(['user', 'branch']);
+        $request->validate(["per_page" => "sometimes|integer|min:1|max:200"]);
+        $query = Teacher::with(self::RELATIONS);
 
-        // Filtros
-        if ($request->has('search')) {
-            $search = $request->search;
-            $query->whereHas('user', function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('email', 'like', "%{$search}%");
-            });
+        foreach (["department", "status"] as $column) {
+            $query->when($request->query($column), fn ($q, $value) => $q->where($column, $value));
         }
 
-        if ($request->has('department')) {
-            $query->where('department', $request->department);
-        }
+        $query->when($request->query("search"), function ($q, $term) {
+            $term = "%" . mb_strtolower($term) . "%";
+            $q->where(fn ($w) => $w
+                ->whereRaw("lower(employee_number) like ?", [$term])
+                ->orWhereHas("user", fn ($user) => $user->where(fn ($u) => $u
+                    ->whereRaw("lower(name) like ?", [$term])
+                    ->orWhereRaw("lower(email) like ?", [$term]))));
+        });
 
-        if ($request->has('status')) {
-            $query->where('status', $request->status);
-        }
-
-        $teachers = $query->orderBy('created_at', 'desc')
-            ->paginate($request->get('per_page', 15));
-
-        return response()->json($teachers);
+        return response()->json($query->latest()->paginate((int) $request->query("per_page", 15)));
     }
 
-    /**
-     * Criar novo professor
-     */
     public function store(Request $request): JsonResponse
     {
-        $validator = Validator::make($request->all(), [
-            'name' => 'required|string|max:255',
-            'email' => 'required|email|unique:users,email',
-            'password' => 'required|string|min:8',
-            'phone' => 'nullable|string|max:20',
-            'birth_date' => 'nullable|date',
-            'gender' => 'nullable|in:M,F,O',
-            'document_type' => 'nullable|string|max:50',
-            'document_number' => 'nullable|string|max:50',
-            'address' => 'nullable|string',
-            'employee_number' => 'required|string|max:50|unique:teachers,employee_number',
-            'hire_date' => 'required|date',
-            'qualification' => 'nullable|string|max:255',
-            'specialization' => 'nullable|string|max:255',
-            'department' => 'nullable|string|max:100',
-            'branch_id' => 'nullable|uuid|exists:branches,id',
+        $data = $request->validate([
+            "name" => "required|string|max:255",
+            "email" => "required|email|max:255|unique:users,email",
+            "password" => "nullable|string|min:8",
+            ...$this->commonRules(),
+            "employee_number" => "required|string|max:50|tenant_unique:teachers,employee_number",
+            "hire_date" => "required|date",
         ]);
+        PlanLimits::ensure("max_teachers", Teacher::count(), "professores");
 
-        if ($validator->fails()) {
-            return response()->json([
-                'message' => 'Dados inválidos',
-                'errors' => $validator->errors(),
-            ], 422);
-        }
+        $teacher = DB::transaction(function () use ($data) {
+            $user = $this->accounts->create($data, "teacher");
 
-        return DB::transaction(function () use ($request) {
-            $tenantId = $request->header('X-Tenant-ID');
-            $tenant = Tenant::find($tenantId);
-
-            $branchId = $request->branch_id ?? $tenant?->branches()->where('is_main', true)->first()?->id;
-
-            $user = User::create([
-                'id' => \Illuminate\Support\Str::uuid(),
-                'name' => $request->name,
-                'email' => $request->email,
-                'password' => Hash::make($request->password),
-                'phone' => $request->phone,
-                'birth_date' => $request->birth_date,
-                'gender' => $request->gender,
-                'document_type' => $request->document_type,
-                'document_number' => $request->document_number,
-                'address' => $request->address,
-                'is_active' => true,
-                'tenant_id' => $tenantId,
-                'branch_id' => $branchId,
+            return Teacher::create([
+                "status" => "active",
+                ...Arr::only($data, self::EMPLOYMENT),
+                "user_id" => $user->id,
+                "branch_id" => $user->branch_id,
             ]);
-
-            $user->assignRole('teacher');
-
-            $teacher = Teacher::create([
-                'id' => \Illuminate\Support\Str::uuid(),
-                'user_id' => $user->id,
-                'tenant_id' => $tenantId,
-                'branch_id' => $branchId,
-                'employee_number' => $request->employee_number,
-                'hire_date' => $request->hire_date,
-                'qualification' => $request->qualification,
-                'specialization' => $request->specialization,
-                'department' => $request->department,
-                'status' => 'active',
-            ]);
-
-            return response()->json([
-                'message' => 'Professor criado com sucesso',
-                'teacher' => $teacher->load('user', 'branch'),
-            ], 201);
         });
+
+        return response()->json([
+            "message" => "Professor criado com sucesso",
+            "teacher" => $teacher->refresh()->load(self::RELATIONS),
+        ], 201);
     }
 
-    /**
-     * Mostrar professor específico
-     */
     public function show(Request $request, string $id): JsonResponse
     {
-        $teacher = Teacher::with(['user', 'branch', 'documents', 'leaves', 'evaluations', 'payroll'])->find($id);
+        $relations = $request->user()->can("teachers.edit")
+            ? [...self::RELATIONS, "documents", "leaves", "evaluations", "payroll"]
+            : self::RELATIONS;
 
-        if (!$teacher) {
-            return response()->json([
-                'message' => 'Professor não encontrado',
-            ], 404);
-        }
-
-        return response()->json($teacher);
+        return response()->json(Teacher::with($relations)->findOrFail($id));
     }
 
-    /**
-     * Atualizar professor
-     */
     public function update(Request $request, string $id): JsonResponse
     {
-        $teacher = Teacher::with('user')->find($id);
-
-        if (!$teacher) {
-            return response()->json([
-                'message' => 'Professor não encontrado',
-            ], 404);
-        }
-
-        $validator = Validator::make($request->all(), [
-            'name' => 'sometimes|string|max:255',
-            'email' => 'sometimes|email|unique:users,email,' . $teacher->user_id,
-            'phone' => 'nullable|string|max:20',
-            'birth_date' => 'nullable|date',
-            'gender' => 'nullable|in:M,F,O',
-            'document_type' => 'nullable|string|max:50',
-            'document_number' => 'nullable|string|max:50',
-            'address' => 'nullable|string',
-            'employee_number' => 'sometimes|string|max:50|unique:teachers,employee_number,' . $id,
-            'hire_date' => 'nullable|date',
-            'qualification' => 'nullable|string|max:255',
-            'specialization' => 'nullable|string|max:255',
-            'department' => 'nullable|string|max:100',
-            'status' => 'sometimes|in:active,inactive,on_leave,terminated',
+        $teacher = Teacher::with("user")->findOrFail($id);
+        $data = $request->validate([
+            "name" => "sometimes|required|string|max:255",
+            "email" => "sometimes|required|email|max:255|unique:users,email,{$teacher->user_id}",
+            ...$this->commonRules(),
+            "employee_number" => "sometimes|required|string|max:50|tenant_unique:teachers,employee_number,{$id}",
+            "hire_date" => "sometimes|required|date",
         ]);
 
-        if ($validator->fails()) {
-            return response()->json([
-                'message' => 'Dados inválidos',
-                'errors' => $validator->errors(),
-            ], 422);
-        }
-
-        $teacher->user->update($request->only([
-            'name', 'email', 'phone', 'birth_date', 'gender',
-            'document_type', 'document_number', 'address'
-        ]));
-
-        $teacher->update($request->only([
-            'employee_number', 'hire_date', 'qualification',
-            'specialization', 'department', 'status'
-        ]));
+        DB::transaction(function () use ($teacher, $data) {
+            $this->accounts->updateProfile($teacher->user, $data);
+            $teacher->update(Arr::only($data, self::EMPLOYMENT));
+        });
 
         return response()->json([
-            'message' => 'Professor atualizado com sucesso',
-            'teacher' => $teacher->load('user', 'branch'),
+            "message" => "Professor atualizado com sucesso",
+            "teacher" => $teacher->refresh()->load(self::RELATIONS),
         ]);
     }
 
-    /**
-     * Deletar professor
-     */
     public function destroy(string $id): JsonResponse
     {
-        $teacher = Teacher::find($id);
+        $teacher = Teacher::with("user")->findOrFail($id);
 
-        if (!$teacher) {
-            return response()->json([
-                'message' => 'Professor não encontrado',
-            ], 404);
-        }
+        DB::transaction(function () use ($teacher) {
+            $user = $teacher->user;
+            $teacher->delete();
 
-        $teacher->user->delete();
-        $teacher->delete();
+            if ($user) {
+                $this->accounts->delete($user);
+            }
+        });
 
-        return response()->json([
-            'message' => 'Professor removido com sucesso',
-        ]);
+        return response()->json(["message" => "Professor removido com sucesso"]);
+    }
+
+    private function commonRules(): array
+    {
+        return [
+            "phone" => "nullable|string|max:20",
+            "birth_date" => "nullable|date|before_or_equal:today",
+            "gender" => "nullable|in:M,F,O",
+            "document_type" => "nullable|string|max:50",
+            "document_number" => "nullable|string|max:50",
+            "address" => "nullable|string",
+            "qualification" => "nullable|string|max:255",
+            "specialization" => "nullable|string|max:255",
+            "department" => "nullable|string|max:100",
+            "branch_id" => "sometimes|required|uuid|tenant_exists:branches",
+            "status" => "sometimes|in:active,inactive,on_leave,terminated",
+        ];
     }
 }

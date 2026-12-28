@@ -3,12 +3,17 @@
 namespace App\Modules\Teachers\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Modules\Core\Concerns\ReleasesUniqueFields;
+use App\Modules\Core\Concerns\BelongsToTenant;
+use App\Modules\Core\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class TeacherDocument extends Model
 {
-    use HasFactory;
+    use HasFactory, HasUuids, SoftDeletes, ReleasesUniqueFields, BelongsToTenant;
 
     protected $fillable = [
         "tenant_id",
@@ -30,8 +35,8 @@ class TeacherDocument extends Model
     ];
 
     protected $casts = [
-        "issued_at" => "date",
-        "expires_at" => "date",
+        "issued_at" => DateOnly::class,
+        "expires_at" => DateOnly::class,
         "is_verified" => "boolean",
         "verified_at" => "datetime",
         "settings" => "array",
@@ -42,7 +47,7 @@ class TeacherDocument extends Model
         return $this->belongsTo(Teacher::class);
     }
 
-    public function verifiedBy(): BelongsTo
+    public function verifiedByUser(): BelongsTo
     {
         return $this->belongsTo(\App\Models\User::class, "verified_by");
     }

@@ -4,9 +4,11 @@ namespace App\Modules\Communication\Http\Controllers;
 
 use App\Modules\Communication\Models\Announcement;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Validator;
+use App\Modules\Core\Support\TenantContext;
 use App\Http\Controllers\Controller;
 
 class AnnouncementController extends Controller
@@ -28,8 +30,7 @@ class AnnouncementController extends Controller
         }
 
         $query = Announcement::query()
-            ->with('author')
-            ->where('tenant_id', $request->user()->tenant_id);
+            ->with('author:id,name,email');
 
         if ($request->type) {
             $query->where('type', $request->type);
@@ -51,8 +52,9 @@ class AnnouncementController extends Controller
         }
 
         // Para usuários não-admin, filtrar pelo público-alvo
-        if (!$request->user()->hasRole('super-admin') && !$request->user()->hasRole('admin-institucional')) {
-            $query->forUser($request->user());
+        if (!$this->isManager($request->user())) {
+            $query->where(fn ($q) => $q->where('author_id', $request->user()->id)
+                ->orWhere(fn ($visible) => $visible->forUser($request->user())));
         }
 
         $query->orderBy('is_pinned', 'desc')
@@ -73,14 +75,14 @@ class AnnouncementController extends Controller
             'type' => 'sometimes|string|max:50',
             'priority' => 'sometimes|in:low,normal,high,urgent',
             'target_audience' => 'sometimes|in:all,roles,branches,class_groups',
-            'target_roles' => 'sometimes|array',
-            'target_branches' => 'sometimes|array',
-            'target_class_groups' => 'sometimes|array',
-            'published_at' => 'sometimes|date',
-            'expires_at' => 'nullable|date|after:published_at',
+            'target_roles' => 'nullable|array',
+            'target_branches' => 'nullable|array',
+            'target_class_groups' => 'nullable|array',
+            'published_at' => 'nullable|date',
+            'expires_at' => 'nullable|date',
             'is_pinned' => 'sometimes|boolean',
             'allow_comments' => 'sometimes|boolean',
-            'attachments' => 'sometimes|array',
+            'attachments' => 'nullable|array',
         ]);
 
         if ($validator->fails()) {
@@ -91,7 +93,7 @@ class AnnouncementController extends Controller
         }
 
         $announcement = Announcement::create([
-            'tenant_id' => $request->user()->tenant_id,
+            'tenant_id' => TenantContext::id(),
             'author_id' => $request->user()->id,
             'title' => $request->title,
             'content' => $request->content,
@@ -102,23 +104,24 @@ class AnnouncementController extends Controller
             'target_roles' => $request->target_roles,
             'target_branches' => $request->target_branches,
             'target_class_groups' => $request->target_class_groups,
-            'published_at' => $request->published_at ?? now(),
+            'published_at' => $request->has('published_at') ? $request->published_at : now(),
             'expires_at' => $request->expires_at,
             'is_pinned' => $request->is_pinned ?? false,
             'allow_comments' => $request->allow_comments ?? false,
             'attachments' => $request->attachments,
         ]);
 
-        return response()->json($announcement->load('author'), 201);
+        return response()->json($announcement->load('author:id,name,email'), 201);
     }
 
     public function show(Request $request, string $id): JsonResponse
     {
-        $query = Announcement::where('tenant_id', $request->user()->tenant_id)
-            ->with('author');
+        $query = Announcement::query()
+            ->with('author:id,name,email');
 
-        if (!$request->user()->hasRole('super-admin') && !$request->user()->hasRole('admin-institucional')) {
-            $query->forUser($request->user());
+        if (!$this->isManager($request->user())) {
+            $query->where(fn ($q) => $q->where('author_id', $request->user()->id)
+                ->orWhere(fn ($visible) => $visible->forUser($request->user())));
         }
 
         $announcement = $query->findOrFail($id);
@@ -128,9 +131,7 @@ class AnnouncementController extends Controller
 
     public function update(Request $request, string $id): JsonResponse
     {
-        $announcement = Announcement::where('tenant_id', $request->user()->tenant_id)
-            ->where('author_id', $request->user()->id)
-            ->findOrFail($id);
+        $announcement = $this->manageable($request->user())->findOrFail($id);
 
         $validator = Validator::make($request->all(), [
             'title' => 'sometimes|string|max:255',
@@ -139,14 +140,14 @@ class AnnouncementController extends Controller
             'type' => 'sometimes|string|max:50',
             'priority' => 'sometimes|in:low,normal,high,urgent',
             'target_audience' => 'sometimes|in:all,roles,branches,class_groups',
-            'target_roles' => 'sometimes|array',
-            'target_branches' => 'sometimes|array',
-            'target_class_groups' => 'sometimes|array',
-            'published_at' => 'sometimes|date',
-            'expires_at' => 'nullable|date|after:published_at',
+            'target_roles' => 'nullable|array',
+            'target_branches' => 'nullable|array',
+            'target_class_groups' => 'nullable|array',
+            'published_at' => 'nullable|date',
+            'expires_at' => 'nullable|date',
             'is_pinned' => 'sometimes|boolean',
             'allow_comments' => 'sometimes|boolean',
-            'attachments' => 'sometimes|array',
+            'attachments' => 'nullable|array',
         ]);
 
         if ($validator->fails()) {
@@ -162,43 +163,51 @@ class AnnouncementController extends Controller
             'published_at', 'expires_at', 'is_pinned', 'allow_comments', 'attachments',
         ]));
 
-        return response()->json($announcement->load('author'));
+        return response()->json($announcement->load('author:id,name,email'));
     }
 
     public function publish(Request $request, string $id): JsonResponse
     {
-        $announcement = Announcement::where('tenant_id', $request->user()->tenant_id)
-            ->where('author_id', $request->user()->id)
-            ->findOrFail($id);
+        $announcement = $this->manageable($request->user())->findOrFail($id);
 
         $announcement->update([
             'published_at' => now(),
         ]);
 
-        return response()->json($announcement->load('author'));
+        return response()->json($announcement->load('author:id,name,email'));
     }
 
     public function unpublish(Request $request, string $id): JsonResponse
     {
-        $announcement = Announcement::where('tenant_id', $request->user()->tenant_id)
-            ->where('author_id', $request->user()->id)
-            ->findOrFail($id);
+        $announcement = $this->manageable($request->user())->findOrFail($id);
 
         $announcement->update([
             'published_at' => null,
         ]);
 
-        return response()->json($announcement->load('author'));
+        return response()->json($announcement->load('author:id,name,email'));
     }
 
     public function destroy(Request $request, string $id): JsonResponse
     {
-        $announcement = Announcement::where('tenant_id', $request->user()->tenant_id)
-            ->where('author_id', $request->user()->id)
-            ->findOrFail($id);
+        $announcement = $this->manageable($request->user())->findOrFail($id);
 
         $announcement->delete();
 
         return response()->json(['message' => 'Comunicado removido com sucesso']);
+    }
+
+    private function isManager(User $user): bool
+    {
+        return $user->can('communication.manage');
+    }
+
+    /**
+     * Cada autor gere os seus comunicados; quem administra a comunicação gere todos.
+     */
+    private function manageable(User $user): Builder
+    {
+        return Announcement::query()
+            ->when(!$this->isManager($user), fn ($q) => $q->where('author_id', $user->id));
     }
 }

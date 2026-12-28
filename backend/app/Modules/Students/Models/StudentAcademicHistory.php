@@ -3,12 +3,16 @@
 namespace App\Modules\Students\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Modules\Core\Concerns\ReleasesUniqueFields;
+use App\Modules\Core\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class StudentAcademicHistory extends Model
 {
-    use HasFactory;
+    use HasFactory, HasUuids, SoftDeletes, ReleasesUniqueFields, BelongsToTenant;
 
     protected $fillable = [
         "tenant_id",
@@ -26,8 +30,8 @@ class StudentAcademicHistory extends Model
     ];
 
     protected $casts = [
-        "final_average" => "decimal:2",
-        "attendance_percentage" => "decimal:2",
+        "final_average" => "float",
+        "attendance_percentage" => "float",
         "settings" => "array",
     ];
 

@@ -12,7 +12,7 @@ return new class extends Migration
             $table->uuid("id")->primary();
             $table->uuid("tenant_id");
             $table->foreign("tenant_id")->references("id")->on("tenants")->onDelete("cascade");
-            $table->uuid("fee_id");
+            $table->uuid("fee_id")->nullable();
             $table->foreign("fee_id")->references("id")->on("fees")->onDelete("cascade");
             $table->string("name");
             $table->string("code");

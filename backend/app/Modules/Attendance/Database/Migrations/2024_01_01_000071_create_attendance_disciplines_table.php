@@ -13,7 +13,7 @@ return new class extends Migration
             $table->uuid('tenant_id');
             $table->foreign('tenant_id')->references('id')->on('tenants')->onDelete('cascade');
             $table->uuid('student_id');
-            $table->foreign('student_id')->references('id')->on('users')->onDelete('cascade');
+            $table->foreign('student_id')->references('id')->on('students')->onDelete('cascade');
             $table->uuid('reported_by');
             $table->foreign('reported_by')->references('id')->on('users')->onDelete('cascade');
             $table->date('date');

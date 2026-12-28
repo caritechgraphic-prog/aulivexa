@@ -23,10 +23,13 @@ class PlanController extends Controller
             ], 422);
         }
 
-        $query = Plan::query()->where('is_active', true)->orderBy('sort_order');
+        $query = Plan::query()->orderBy("sort_order");
 
-        if ($request->has('is_active')) {
-            $query->where('is_active', $request->boolean('is_active'));
+        // Rota pública: só o super administrador vê planos inativos.
+        if (!$request->user("sanctum")?->isSuperAdmin()) {
+            $query->where("is_active", true);
+        } elseif ($request->has("is_active")) {
+            $query->where("is_active", $request->boolean("is_active"));
         }
 
         $plans = $query->get();
@@ -71,7 +74,7 @@ class PlanController extends Controller
             ], 422);
         }
 
-        $plan = Plan::create($request->all());
+        $plan = Plan::create($validator->validated())->refresh();
 
         return response()->json($plan, 201);
     }
@@ -108,7 +111,7 @@ class PlanController extends Controller
             ], 422);
         }
 
-        $plan->update($request->all());
+        $plan->update($validator->validated());
 
         return response()->json($plan);
     }

@@ -7,12 +7,19 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 use Spatie\Permission\Traits\HasRoles;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Modules\Core\Casts\DateOnly;
+use App\Modules\Core\Concerns\ReleasesUniqueFields;
+use App\Modules\Students\Models\Student;
+use App\Modules\Teachers\Models\Teacher;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Models\Branch;
+use App\Modules\Core\Support\ModuleAccess;
 
 class User extends Authenticatable
 {
-    use HasApiTokens, HasFactory, Notifiable, HasRoles;
+    use HasApiTokens, HasFactory, Notifiable, HasRoles, HasUuids, SoftDeletes, ReleasesUniqueFields;
 
     protected $fillable = [
         "name",
@@ -41,7 +48,7 @@ class User extends Authenticatable
 
     protected $casts = [
         "email_verified_at" => "datetime",
-        "birth_date" => "date",
+        "birth_date" => DateOnly::class,
         "is_active" => "boolean",
         "last_login_at" => "datetime",
         "settings" => "array",
@@ -63,6 +70,16 @@ class User extends Authenticatable
         return $this->hasMany(\App\Modules\Core\Models\TenantUser::class);
     }
 
+    public function student()
+    {
+        return $this->hasOne(Student::class);
+    }
+
+    public function teacher()
+    {
+        return $this->hasOne(Teacher::class);
+    }
+
     public function getTenantIds(): array
     {
         return $this->tenantUsers()->pluck("tenant_id")->toArray();
@@ -80,6 +97,25 @@ class User extends Authenticatable
             ->exists();
     }
 
+    /**
+     * Representação enviada ao frontend: papéis e permissões como listas de nomes.
+     */
+    public function toSessionArray(): array
+    {
+        $this->loadMissing("roles.permissions", "permissions", "branch:id,name,slug");
+        $tenant = $this->getCurrentTenant();
+
+        return [
+            ...$this->only(["id", "name", "email", "phone", "avatar", "is_active", "tenant_id", "branch_id"]),
+            "roles" => $this->getRoleNames()->values()->all(),
+            "permissions" => $this->getAllPermissions()->pluck("name")->values()->all(),
+            "tenant" => $tenant?->only(["id", "name", "slug", "logo", "status"]),
+            "disabled_modules" => $this->isSuperAdmin() ? [] : ModuleAccess::disabled($tenant?->id),
+            "branch" => $this->branch,
+            "tenant_ids" => $this->getTenantIds(),
+        ];
+    }
+
     public function isSuperAdmin(): bool
     {
         return $this->hasRole("super-admin");
@@ -93,5 +129,9 @@ class User extends Authenticatable
 
         return $this->tenantUsers()->where("is_active", true)->first()?->tenant;
     }
-}
 
+    public function sendPasswordResetNotification($token): void
+    {
+        $this->notify(new \App\Modules\Authentication\Notifications\ResetPasswordNotification($token));
+    }
+}

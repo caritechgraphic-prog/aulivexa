@@ -3,12 +3,14 @@
 namespace App\Modules\Core\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use App\Modules\Core\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class TenantUser extends Model
 {
-    use HasFactory;
+    use HasFactory, HasUuids, BelongsToTenant;
 
     protected $fillable = [
         "tenant_id",

@@ -2,240 +2,118 @@
 
 namespace App\Modules\Authentication\Http\Controllers;
 
+use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Core\Models\Tenant;
-use App\Modules\Core\Models\TenantUser;
-use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\Auth;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\ValidationException;
-use App\Http\Controllers\Controller;
+use Illuminate\Support\Facades\Password;
 
 class AuthController extends Controller
 {
-    /**
-     * Login do usu·rio
-     */
     public function login(Request $request): JsonResponse
     {
-        $validator = Validator::make($request->all(), [
+        $data = $request->validate([
             "email" => "required|email",
             "password" => "required|string",
             "remember" => "sometimes|boolean",
         ]);
+        $user = User::where("email", $data["email"])->first();
 
-        if ($validator->fails()) {
-            return response()->json([
-                "message" => "Dados de login inv·lidos",
-                "errors" => $validator->errors(),
-            ], 422);
-        }
-
-        $user = User::where("email", $request->email)->first();
-
-        if (!$user || !Hash::check($request->password, $user->password)) {
-            return response()->json([
-                "message" => "Credenciais inv·lidas",
-            ], 401);
+        if (!$user || !Hash::check($data["password"], $user->password)) {
+            return response()->json(["message" => "Credenciais inv√°lidas"], 401);
         }
 
         if (!$user->is_active) {
-            return response()->json([
-                "message" => "Conta desativada",
-            ], 403);
+            return response()->json(["message" => "Conta desativada"], 403);
         }
 
-        // Se for super-admin, n„o precisa de tenant
-        if ($user->hasRole("super-admin")) {
-            $token = $user->createToken("api-token", ["*"], $request->remember ? now()->addDays(30) : null)->plainTextToken;
+        $tenant = $user->getCurrentTenant();
 
-            $user->update(["last_login_at" => now()]);
-
-            return response()->json([
-                "user" => $user->load("roles", "permissions"),
-                "token" => $token,
-                "token_type" => "Bearer",
-            ]);
+        if (!$user->isSuperAdmin() && ($error = $this->tenantError($user, $tenant))) {
+            return response()->json(["message" => $error], 403);
         }
 
-        // Para usu·rios comuns, verificar tenant
-        $tenantId = $request->header("X-Tenant-ID") ?? $request->input("tenant_id");
-
-        if (!$tenantId) {
-            // Tentar buscar o tenant do usu·rio
-            $tenantUser = $user->tenantUsers()->where("is_active", true)->first();
-
-            if (!$tenantUser) {
-                return response()->json([
-                    "message" => "Usu·rio n„o associado a nenhuma instituiÁ„o ativa",
-                ], 403);
-            }
-
-            $tenantId = $tenantUser->tenant_id;
-        }
-
-        // Verificar se o usu·rio tem acesso ao tenant
-        if (!$user->hasTenantAccess($tenantId)) {
-            return response()->json([
-                "message" => "Acesso negado a esta instituiÁ„o",
-            ], 403);
-        }
-
-        $tenant = Tenant::find($tenantId);
-
-        if (!$tenant || !$tenant->isActive()) {
-            return response()->json([
-                "message" => "InstituiÁ„o n„o encontrada ou inativa",
-            ], 404);
-        }
-
-        $token = $user->createToken("api-token", ["*"], $request->remember ? now()->addDays(30) : null)->plainTextToken;
-
+        $expiresAt = ($data["remember"] ?? false) ? now()->addDays(30) : now()->addHours(12);
         $user->update(["last_login_at" => now()]);
 
         return response()->json([
-            "user" => $user->load("roles", "permissions"),
-            "token" => $token,
+            "user" => $user->toSessionArray(),
+            "token" => $user->createToken("api-token", ["*"], $expiresAt)->plainTextToken,
             "token_type" => "Bearer",
-            "tenant" => [
-                "id" => $tenant->id,
-                "name" => $tenant->name,
-                "slug" => $tenant->slug,
-            ],
+            "tenant" => $tenant?->only(["id", "name", "slug"]),
         ]);
     }
 
-    /**
-     * Registro de novo usu·rio (apenas super-admin ou convite)
-     */
-    public function register(Request $request): JsonResponse
-    {
-        $validator = Validator::make($request->all(), [
-            "name" => "required|string|max:255",
-            "email" => "required|email|unique:users,email",
-            "password" => "required|string|min:8|confirmed",
-            "phone" => "nullable|string|max:20",
-            "tenant_id" => "sometimes|uuid|exists:tenants,id",
-            "role" => "sometimes|string",
-        ]);
-
-        if ($validator->fails()) {
-            return response()->json([
-                "message" => "Dados de registro inv·lidos",
-                "errors" => $validator->errors(),
-            ], 422);
-        }
-
-        $user = User::create([
-            "name" => $request->name,
-            "email" => $request->email,
-            "password" => Hash::make($request->password),
-            "phone" => $request->phone,
-            "is_active" => true,
-        ]);
-
-        // Se tiver tenant_id, associar o usu·rio
-        if ($request->tenant_id) {
-            $tenant = Tenant::find($request->tenant_id);
-
-            if ($tenant) {
-                TenantUser::create([
-                    "tenant_id" => $tenant->id,
-                    "user_id" => $user->id,
-                    "role" => $request->role ?? "student",
-                    "is_active" => true,
-                ]);
-
-                // Atribuir role do Spatie
-                $user->assignRole($request->role ?? "student");
-            }
-        }
-
-        $token = $user->createToken("api-token")->plainTextToken;
-
-        return response()->json([
-            "user" => $user->load("roles", "permissions"),
-            "token" => $token,
-            "token_type" => "Bearer",
-        ], 201);
-    }
-
-    /**
-     * Esqueci a senha
-     */
     public function forgotPassword(Request $request): JsonResponse
     {
-        $validator = Validator::make($request->all(), [
-            "email" => "required|email|exists:users,email",
-        ]);
+        $data = $request->validate(["email" => "required|email"]);
+        Password::sendResetLink([...$data, "is_active" => true]);
 
-        if ($validator->fails()) {
-            return response()->json([
-                "message" => "Email n„o encontrado",
-            ], 422);
-        }
-
-        // TODO: Implementar envio de email de recuperaÁ„o de senha
-        // Password::sendResetLink($request->only("email"));
-
-        return response()->json([
-            "message" => "Se o email existir, um link de recuperaÁ„o ser· enviado",
-        ]);
+        // A resposta √© sempre igual para n√£o revelar que emails existem.
+        return response()->json(["message" => "Se o email existir, um link de recupera√ß√£o ser√° enviado"]);
     }
 
-    /**
-     * Reset de senha
-     */
     public function resetPassword(Request $request): JsonResponse
     {
-        $validator = Validator::make($request->all(), [
+        $data = $request->validate([
             "token" => "required|string",
-            "email" => "required|email|exists:users,email",
+            "email" => "required|email",
             "password" => "required|string|min:8|confirmed",
         ]);
+        $status = Password::reset($data, function (User $user, string $password) {
+            $user->update(["password" => $password]);
+            $user->tokens()->delete();
+        });
 
-        if ($validator->fails()) {
+        return $status === Password::PASSWORD_RESET
+            ? response()->json(["message" => "Senha alterada com sucesso"])
+            : response()->json(["message" => "O link √© inv√°lido ou expirou. Pe√ßa um novo."], 422);
+    }
+
+    public function changePassword(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            "current_password" => "required|string",
+            "password" => "required|string|min:8|confirmed",
+        ]);
+        $user = $request->user();
+
+        if (!Hash::check($data["current_password"], $user->password)) {
             return response()->json([
-                "message" => "Dados inv·lidos",
-                "errors" => $validator->errors(),
+                "message" => "Senha atual incorreta",
+                "errors" => ["current_password" => ["Senha atual incorreta"]],
             ], 422);
         }
 
-        // TODO: Implementar reset de senha
-        // $status = Password::reset(...);
+        $user->update(["password" => $data["password"]]);
+        $user->tokens()->whereKeyNot($user->currentAccessToken()->id ?? 0)->delete();
 
-        return response()->json([
-            "message" => "Senha alterada com sucesso",
-        ]);
+        return response()->json(["message" => "Senha alterada com sucesso"]);
     }
 
-    /**
-     * Obter usu·rio autenticado
-     */
     public function me(Request $request): JsonResponse
     {
-        $user = $request->user()->load("roles", "permissions", "tenant", "branch");
-
-        // Adicionar tenants do usu·rio
-        $user->tenant_ids = $user->getTenantIds();
-
-        return response()->json([
-            "user" => $user,
-        ]);
+        return response()->json(["user" => $request->user()->toSessionArray()]);
     }
 
-    /**
-     * Logout
-     */
     public function logout(Request $request): JsonResponse
     {
         $request->user()->currentAccessToken()->delete();
 
-        return response()->json([
-            "message" => "Desconectado com sucesso",
-        ]);
+        return response()->json(["message" => "Desconectado com sucesso"]);
+    }
+
+    private function tenantError(User $user, ?Tenant $tenant): ?string
+    {
+        if (!$tenant || !$user->hasTenantAccess($tenant->id)) {
+            return "Usu√°rio n√£o associado a nenhuma institui√ß√£o ativa";
+        }
+
+        // O administrador entra mesmo assim, para poder regularizar a assinatura.
+        return $tenant->allowsAccess() || $user->hasRole("admin")
+            ? null
+            : "A institui√ß√£o est√° suspensa ou cancelada";
     }
 }
-

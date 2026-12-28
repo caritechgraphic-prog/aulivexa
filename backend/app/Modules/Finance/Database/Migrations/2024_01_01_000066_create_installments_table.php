@@ -15,7 +15,7 @@ return new class extends Migration
             $table->uuid("fee_id");
             $table->foreign("fee_id")->references("id")->on("fees")->onDelete("cascade");
             $table->uuid("student_id");
-            $table->foreign("student_id")->references("id")->on("users")->onDelete("cascade");
+            $table->foreign("student_id")->references("id")->on("students")->onDelete("cascade");
             $table->uuid("academic_year_id");
             $table->foreign("academic_year_id")->references("id")->on("academic_years")->onDelete("cascade");
             $table->integer("installment_number");

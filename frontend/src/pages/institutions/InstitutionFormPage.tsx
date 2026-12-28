@@ -1,8 +1,9 @@
 import { useState, useEffect } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { apiError } from "@/lib/resource";
 import { api } from "@/services/api";
 
 const institutionSchema = z.object({
@@ -14,8 +15,11 @@ const institutionSchema = z.object({
   status: z.enum(["active", "suspended", "trial", "cancelled"]),
   domain: z.string().optional(),
   admin_name: z.string().optional(),
-  admin_email: z.string().email("Email do admin inválido").optional(),
-  admin_password: z.string().min(8, "Senha deve ter pelo menos 8 caracteres").optional(),
+  admin_email: z.string().email("Email do admin inválido").or(z.literal("")).optional(),
+  admin_password: z.string().min(8, "Senha deve ter pelo menos 8 caracteres").or(z.literal("")).optional(),
+}).refine((data) => !(data.admin_name || data.admin_email || data.admin_password) || (data.admin_name && data.admin_email && data.admin_password), {
+  message: "Preencha nome, email e senha do administrador, ou deixe os três vazios",
+  path: ["admin_name"],
 });
 
 type InstitutionForm = z.infer<typeof institutionSchema>;
@@ -43,12 +47,6 @@ export function InstitutionFormPage() {
     },
   });
 
-  useEffect(() => {
-    if (isEditing) {
-      fetchInstitution(params.id as string);
-    }
-  }, [params.id]);
-
   const fetchInstitution = async (id: string) => {
     setIsLoading(true);
     try {
@@ -63,12 +61,19 @@ export function InstitutionFormPage() {
       if (institution.domains && institution.domains.length > 0) {
         setValue("domain", institution.domains[0].domain);
       }
-    } catch (err: any) {
-      setError(err.response?.data?.message || "Erro ao carregar instituição");
+    } catch (err) {
+      setError(apiError(err));
     } finally {
       setIsLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (params.id) {
+      fetchInstitution(params.id);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.id]);
 
   const onSubmit = async (data: InstitutionForm) => {
     setError(null);
@@ -97,8 +102,8 @@ export function InstitutionFormPage() {
       }
 
       navigate("/institutions");
-    } catch (err: any) {
-      setError(err.response?.data?.message || "Erro ao salvar instituição");
+    } catch (err) {
+      setError(apiError(err));
     } finally {
       setIsSubmitting(false);
     }
@@ -125,13 +130,13 @@ export function InstitutionFormPage() {
               : "Crie uma nova instituição na plataforma"}
           </p>
         </div>
-        <a
-          href="/institutions"
+        <Link
+          to="/institutions"
           className="inline-flex items-center px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
         >
           <i className="fas fa-arrow-left w-5 h-5 mr-2" />
           Voltar
-        </a>
+        </Link>
       </div>
 
       <form onSubmit={handleSubmit(onSubmit)} className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-6">
@@ -248,6 +253,7 @@ export function InstitutionFormPage() {
                   type="text"
                   className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-primary-500 focus:border-primary-500"
                 />
+                {errors.admin_name && <p className="mt-1 text-sm text-red-600">{errors.admin_name.message}</p>}
               </div>
 
               <div>
@@ -260,6 +266,7 @@ export function InstitutionFormPage() {
                   type="email"
                   className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-primary-500 focus:border-primary-500"
                 />
+                {errors.admin_email && <p className="mt-1 text-sm text-red-600">{errors.admin_email.message}</p>}
               </div>
 
               <div>
@@ -272,6 +279,7 @@ export function InstitutionFormPage() {
                   type="password"
                   className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-primary-500 focus:border-primary-500"
                 />
+                {errors.admin_password && <p className="mt-1 text-sm text-red-600">{errors.admin_password.message}</p>}
               </div>
             </div>
           </div>
@@ -297,12 +305,12 @@ export function InstitutionFormPage() {
         </div>
 
         <div className="flex justify-end space-x-4 pt-4 border-t border-gray-200">
-          <a
-            href="/institutions"
+          <Link
+            to="/institutions"
             className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
           >
             Cancelar
-          </a>
+          </Link>
           <button
             type="submit"
             disabled={isSubmitting}

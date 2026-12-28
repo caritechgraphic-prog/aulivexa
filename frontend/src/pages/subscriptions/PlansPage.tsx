@@ -1,10 +1,9 @@
 
 import { usePlans } from "@/hooks/useSubscriptions";
-import type { Plan } from "@/types/subscriptions";
-import { SUBSCRIPTION_STATUS_LABELS, SUBSCRIPTION_STATUS_COLORS } from "@/types/subscriptions";
+import { Link } from "react-router-dom";
 
 export function PlansPage() {
-  const { data, isLoading, error } = usePlans();
+  const { data = [], isLoading, error } = usePlans();
 
   if (isLoading) return <div className="flex items-center justify-center h-64"><i className="fas fa-spinner fa-spin text-3xl text-primary-500" /></div>;
   if (error) return <div className="text-red-600 p-4">Erro ao carregar planos</div>;
@@ -19,7 +18,7 @@ export function PlansPage() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-6xl mx-auto">
-        {data?.data
+        {data
           .filter((plan) => plan.is_active)
           .sort((a, b) => a.sort_order - b.sort_order)
           .map((plan) => (
@@ -55,7 +54,7 @@ export function PlansPage() {
                   ou <span className="font-medium text-gray-900">
                     {plan.formatted_price_yearly || `R$ ${plan.price_yearly.toFixed(2).replace(".", ",")}`}
                   </span>/ano
-                  {plan.yearly_discount_percent && (
+                  {!!plan.yearly_discount_percent && (
                     <span className="ml-2 px-2 py-0.5 bg-green-100 text-green-800 text-xs rounded">
                       -{plan.yearly_discount_percent}%
                     </span>
@@ -104,13 +103,13 @@ export function PlansPage() {
                 </div>
               )}
 
-              <button className={`w-full py-3 rounded-lg font-medium transition-colors ${
+              <Link to="/subscription" className={`block text-center w-full py-3 rounded-lg font-medium transition-colors ${
                 plan.is_popular
                   ? "bg-primary-600 text-white hover:bg-primary-700"
                   : "bg-gray-100 text-gray-700 hover:bg-gray-200"
               }`}>
-                Selecionar Plano
-              </button>
+              Selecionar Plano
+            </Link>
             </div>
           ))}
       </div>
@@ -122,7 +121,7 @@ export function PlansPage() {
             <thead>
               <tr className="bg-gray-50">
                 <th className="px-4 py-3 text-left text-sm font-medium text-gray-500">Recurso</th>
-                {data?.data
+                {data
                   .filter((p) => p.is_active)
                   .sort((a, b) => a.sort_order - b.sort_order)
                   .map((plan) => (
@@ -135,7 +134,7 @@ export function PlansPage() {
             <tbody className="divide-y divide-gray-200">
               <tr>
                 <td className="px-4 py-3 text-sm font-medium text-gray-900">Preço Mensal</td>
-                {data?.data
+                {data
                   .filter((p) => p.is_active)
                   .sort((a, b) => a.sort_order - b.sort_order)
                   .map((plan) => (
@@ -146,7 +145,7 @@ export function PlansPage() {
               </tr>
               <tr>
                 <td className="px-4 py-3 text-sm font-medium text-gray-900">Preço Anual</td>
-                {data?.data
+                {data
                   .filter((p) => p.is_active)
                   .sort((a, b) => a.sort_order - b.sort_order)
                   .map((plan) => (
@@ -157,7 +156,7 @@ export function PlansPage() {
               </tr>
               <tr>
                 <td className="px-4 py-3 text-sm font-medium text-gray-900">Alunos</td>
-                {data?.data
+                {data
                   .filter((p) => p.is_active)
                   .sort((a, b) => a.sort_order - b.sort_order)
                   .map((plan) => (
@@ -168,7 +167,7 @@ export function PlansPage() {
               </tr>
               <tr>
                 <td className="px-4 py-3 text-sm font-medium text-gray-900">Professores</td>
-                {data?.data
+                {data
                   .filter((p) => p.is_active)
                   .sort((a, b) => a.sort_order - b.sort_order)
                   .map((plan) => (
@@ -179,7 +178,7 @@ export function PlansPage() {
               </tr>
               <tr>
                 <td className="px-4 py-3 text-sm font-medium text-gray-900">Filiais</td>
-                {data?.data
+                {data
                   .filter((p) => p.is_active)
                   .sort((a, b) => a.sort_order - b.sort_order)
                   .map((plan) => (
@@ -190,7 +189,7 @@ export function PlansPage() {
               </tr>
               <tr>
                 <td className="px-4 py-3 text-sm font-medium text-gray-900">Armazenamento</td>
-                {data?.data
+                {data
                   .filter((p) => p.is_active)
                   .sort((a, b) => a.sort_order - b.sort_order)
                   .map((plan) => (

@@ -3,13 +3,17 @@
 namespace App\Modules\Finance\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Modules\Core\Concerns\ReleasesUniqueFields;
+use App\Modules\Core\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Fee extends Model
 {
-    use HasFactory;
+    use HasFactory, HasUuids, SoftDeletes, ReleasesUniqueFields, BelongsToTenant;
 
     protected $fillable = [
         "tenant_id",
@@ -33,13 +37,15 @@ class Fee extends Model
         "education_levels", // JSON array of education level IDs
         "academic_programs", // JSON array of program IDs
         "status",
+        "due_date",
         "settings",
     ];
 
     protected $casts = [
-        "amount" => "decimal:2",
-        "late_fee_percentage" => "decimal:2",
-        "late_fee_fixed" => "decimal:2",
+        "due_date" => \App\Modules\Core\Casts\DateOnly::class,
+        "amount" => "float",
+        "late_fee_percentage" => "float",
+        "late_fee_fixed" => "float",
         "due_day" => "integer",
         "grace_period_days" => "integer",
         "is_recurring" => "boolean",
@@ -55,11 +61,6 @@ class Fee extends Model
         return $this->hasMany(Discount::class);
     }
 
-    public function invoices(): HasMany
-    {
-        return $this->hasMany(Invoice::class);
-    }
-
     public function installments(): HasMany
     {
         return $this->hasMany(Installment::class);
@@ -67,7 +68,7 @@ class Fee extends Model
 
     public function student(): BelongsTo
     {
-        return $this->belongsTo(\App\Models\User::class, "student_id");
+        return $this->belongsTo(\App\Modules\Students\Models\Student::class, "student_id");
     }
 
     public function academicYear(): BelongsTo
@@ -78,5 +79,40 @@ class Fee extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);
+    }
+
+    public function amountPaid(): float
+    {
+        return round((float) $this->payments()->where("status", "completed")->sum("amount"), 2);
+    }
+
+    /**
+     * Recalcula o estado a partir dos pagamentos e do vencimento.
+     */
+    public function refreshStatus(): void
+    {
+        if (in_array($this->status, ["cancelled", "waived"], true)) {
+            return;
+        }
+
+        $paid = $this->amountPaid();
+
+        $this->update(["status" => match (true) {
+            $paid >= $this->amount => "paid",
+            $this->due_date !== null && $this->due_date->lt(today()) => "overdue",
+            $paid > 0 => "partial",
+            default => "pending",
+        }]);
+    }
+
+    /**
+     * Marca como vencidas as taxas em aberto cujo prazo terminou.
+     */
+    public static function markOverdue(): int
+    {
+        return static::query()
+            ->whereIn("status", ["pending", "partial"])
+            ->where("due_date", "<", today()->toDateString())
+            ->update(["status" => "overdue"]);
     }
 }

@@ -1,7 +1,6 @@
 import api from "./api";
 import type {
   Plan,
-  PlanListResponse,
   Subscription,
   SubscriptionPaginatedResponse,
   SubscriptionFilters,
@@ -14,7 +13,7 @@ import type {
 } from "@/types/subscriptions";
 
 export const planService = {
-  async getAll(): Promise<PlanListResponse> {
+  async getAll(): Promise<Plan[]> {
     const response = await api.get("/v1/plans");
     return response.data;
   },

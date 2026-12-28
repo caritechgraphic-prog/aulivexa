@@ -3,13 +3,17 @@
 namespace App\Modules\Communication\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Modules\Core\Concerns\ReleasesUniqueFields;
+use App\Modules\Core\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Announcement extends Model
 {
-    use HasFactory;
+    use HasFactory, HasUuids, SoftDeletes, ReleasesUniqueFields, BelongsToTenant;
 
     protected $fillable = [
         'tenant_id',
@@ -59,20 +63,25 @@ class Announcement extends Model
 
     public function scopeForUser($query, \App\Models\User $user)
     {
-        return $query->published()->where(function ($q) use ($user) {
-            $q->where('target_audience', 'all')
-                ->orWhere(function ($q2) use ($user) {
-                    $q2->where('target_audience', 'roles')
-                        ->whereJsonContains('target_roles', $user->getRoleNames()->first() ?? '');
-                })
-                ->orWhere(function ($q2) use ($user) {
-                    $q2->where('target_audience', 'branches')
-                        ->whereJsonContains('target_branches', $user->branch_id ?? '');
-                })
-                ->orWhere(function ($q2) use ($user) {
-                    $q2->where('target_audience', 'class_groups')
-                        ->whereJsonContains('target_class_groups', $user->studentEnrollments->pluck('class_group_id')->toArray() ?? []);
-                });
+        $studentIds = \App\Modules\Students\Support\StudentVisibility::ids($user) ?? [];
+        $targets = [
+            'roles' => $user->getRoleNames()->all(),
+            'branches' => array_filter([$user->branch_id]),
+            'class_groups' => \App\Modules\Students\Models\Student::whereIn('id', $studentIds)
+                ->whereNotNull('class_group_id')
+                ->pluck('class_group_id')
+                ->all(),
+        ];
+
+        return $query->published()->where(function ($q) use ($targets) {
+            $q->where('target_audience', 'all');
+
+            foreach ($targets as $audience => $values) {
+                foreach ($values as $value) {
+                    $q->orWhere(fn ($match) => $match->where('target_audience', $audience)
+                        ->whereJsonContains("target_{$audience}", $value));
+                }
+            }
         });
     }
 }

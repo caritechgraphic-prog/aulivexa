@@ -3,13 +3,18 @@
 namespace App\Modules\Finance\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Modules\Core\Concerns\ReleasesUniqueFields;
+use App\Modules\Core\Concerns\BelongsToTenant;
+use App\Modules\Core\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Invoice extends Model
 {
-    use HasFactory;
+    use HasFactory, HasUuids, SoftDeletes, ReleasesUniqueFields, BelongsToTenant;
 
     protected $fillable = [
         "tenant_id",
@@ -36,22 +41,22 @@ class Invoice extends Model
     ];
 
     protected $casts = [
-        "issue_date" => "date",
-        "due_date" => "date",
-        "paid_date" => "date",
-        "subtotal" => "decimal:2",
-        "discount_amount" => "decimal:2",
-        "tax_amount" => "decimal:2",
-        "late_fee_amount" => "decimal:2",
-        "total_amount" => "decimal:2",
-        "paid_amount" => "decimal:2",
-        "balance_amount" => "decimal:2",
+        "issue_date" => DateOnly::class,
+        "due_date" => DateOnly::class,
+        "paid_date" => DateOnly::class,
+        "subtotal" => "float",
+        "discount_amount" => "float",
+        "tax_amount" => "float",
+        "late_fee_amount" => "float",
+        "total_amount" => "float",
+        "paid_amount" => "float",
+        "balance_amount" => "float",
         "settings" => "array",
     ];
 
     public function student(): BelongsTo
     {
-        return $this->belongsTo(\App\Models\User::class, "student_id");
+        return $this->belongsTo(\App\Modules\Students\Models\Student::class, "student_id");
     }
 
     public function academicYear(): BelongsTo
@@ -87,7 +92,7 @@ class Invoice extends Model
     public function getDaysOverdue(): int
     {
         if ($this->isOverdue()) {
-            return $this->due_date->diffInDays(now());
+            return (int) $this->due_date->diffInDays(today());
         }
         return 0;
     }

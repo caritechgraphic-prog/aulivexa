@@ -3,12 +3,18 @@
 namespace App\Modules\Finance\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Modules\Core\Concerns\ReleasesUniqueFields;
+use App\Modules\Core\Concerns\BelongsToTenant;
+use App\Modules\Core\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Discount extends Model
 {
-    use HasFactory;
+    use HasFactory, HasUuids, SoftDeletes, ReleasesUniqueFields, BelongsToTenant;
 
     protected $fillable = [
         "tenant_id",
@@ -28,11 +34,11 @@ class Discount extends Model
     ];
 
     protected $casts = [
-        "value" => "decimal:2",
+        "value" => "float",
         "max_uses" => "integer",
         "used_count" => "integer",
-        "valid_from" => "date",
-        "valid_until" => "date",
+        "valid_from" => DateOnly::class,
+        "valid_until" => DateOnly::class,
         "is_active" => "boolean",
         "conditions" => "array",
         "settings" => "array",

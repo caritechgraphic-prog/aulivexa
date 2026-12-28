@@ -2,307 +2,357 @@
 
 namespace App\Modules\Finance\Http\Controllers;
 
+use App\Modules\Core\Http\Controllers\CrudController;
+use App\Modules\Communication\Services\Notifier;
+use App\Modules\Finance\Models\Discount;
+use App\Modules\Finance\Models\Expense;
+use App\Modules\Finance\Models\ExpenseCategory;
 use App\Modules\Finance\Models\Fee;
 use App\Modules\Finance\Models\Payment;
-use App\Modules\Finance\Models\Expense;
-use App\Modules\Finance\Models\Invoice;
-use App\Modules\Finance\Models\Discount;
-use App\Models\User;
-use App\Modules\Core\Models\Tenant;
-use App\Modules\Students\Models\Student;
-use Illuminate\Http\Request;
+use App\Modules\Students\Support\StudentVisibility;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
-use App\Http\Controllers\Controller;
+use Illuminate\Validation\ValidationException;
 
-class FinanceController extends Controller
+/**
+ * Taxas, pagamentos e despesas. Categorias de despesa e descontos usam o
+ * CRUD genérico.
+ */
+class FinanceController extends CrudController
 {
-    /**
-     * Listar taxas/propinas
-     */
+    private const FEE_RELATIONS = ["student", "academicYear:id,name"];
+    private const METHODS = "cash,card,transfer,pix,check,other";
+
+    protected function definitions(): array
+    {
+        return [
+            "expense-categories" => [
+                "model" => ExpenseCategory::class,
+                "usedBy" => [[Expense::class, "category_id", "despesas"]],
+                "paginate" => false,
+                "filters" => ["is_active"],
+                "rules" => fn ($model) => [
+                    "name" => "required|string|max:100",
+                    "slug" => "nullable|string|max:100|tenant_unique:expense_categories,slug," . $model?->id,
+                    "description" => "nullable|string",
+                    "color" => ["sometimes", "regex:/^#[0-9a-fA-F]{6}$/"],
+                    "icon" => "nullable|string|max:50",
+                    "is_active" => "sometimes|boolean",
+                ],
+            ],
+            "discounts" => [
+                "model" => Discount::class,
+                "paginate" => false,
+                "with" => ["fee:id,name"],
+                "filters" => ["is_active"],
+                "rules" => fn ($model) => [
+                    "fee_id" => "nullable|uuid|tenant_exists:fees",
+                    "name" => "required|string|max:255",
+                    "code" => "required|string|max:50|tenant_unique:discounts,code," . $model?->id,
+                    "description" => "nullable|string",
+                    "type" => "required|in:percentage,fixed_amount",
+                    "value" => "required|numeric|min:0.01" . (request("type", $model?->type) === "percentage" ? "|max:100" : ""),
+                    "max_uses" => "nullable|integer|min:1",
+                    "valid_from" => "required|date",
+                    "valid_until" => "required|date|after_or_equal:valid_from",
+                    "is_active" => "sometimes|boolean",
+                ],
+            ],
+        ];
+    }
+
     public function indexFees(Request $request): JsonResponse
     {
-        $query = Fee::with(['student', 'academicYear']);
+        $request->validate(["per_page" => "sometimes|integer|min:1|max:200"]);
+        Fee::markOverdue();
 
-        if ($request->has('student_id')) {
-            $query->where('student_id', $request->student_id);
-        }
+        $query = StudentVisibility::apply(
+            Fee::with(self::FEE_RELATIONS)->withSum(["payments as paid_amount" => fn ($q) => $q->where("status", "completed")], "amount"),
+            $request->user()
+        );
 
-        if ($request->has('academic_year_id')) {
-            $query->where('academic_year_id', $request->academic_year_id);
-        }
+        $query->when($request->query("student_id"), fn ($q, $id) => $q->where("student_id", $id))
+            ->when($request->query("academic_year_id"), fn ($q, $id) => $q->where("academic_year_id", $id))
+            // "open" agrupa tudo o que ainda pode receber pagamentos.
+            ->when($request->query("status"), fn ($q, $status) => $status === "open"
+                ? $q->whereIn("status", ["pending", "partial", "overdue"])
+                : $q->where("status", $status))
+            ->when($request->query("search"), fn ($q, $term) => $this->searchWithStudent($q, $term, "name"));
 
-        if ($request->has('status')) {
-            $query->where('status', $request->status);
-        }
-
-        $fees = $query->orderBy('due_date', 'asc')
-            ->paginate($request->get('per_page', 15));
-
-        return response()->json($fees);
+        return response()->json($query->orderBy("due_date")->paginate((int) $request->query("per_page", 15)));
     }
 
-    /**
-     * Criar taxa/propina
-     */
     public function storeFee(Request $request): JsonResponse
     {
-        $validator = Validator::make($request->all(), [
-            'student_id' => 'required|uuid|exists:students,id',
-            'academic_year_id' => 'required|uuid|exists:academic_years,id',
-            'name' => 'required|string|max:255',
-            'description' => 'nullable|string',
-            'amount' => 'required|numeric|min:0',
-            'due_date' => 'required|date',
-            'type' => 'required|in:tuition,registration,material,uniform,transport,other',
-            'status' => 'sometimes|in:pending,paid,partial,overdue,cancelled',
-        ]);
+        $fee = Fee::create($request->validate($this->feeRules()));
+        $fee->refreshStatus();
+        $fee->load(self::FEE_RELATIONS);
+        Notifier::send([$fee->student?->user_id], $fee->tenant_id, "finance", "Nova taxa",
+            "Foi registada a taxa \"{$fee->name}\" com vencimento em {$fee->due_date->format('d/m/Y')}.", "/finance");
 
-        if ($validator->fails()) {
-            return response()->json([
-                'message' => 'Dados inválidos',
-                'errors' => $validator->errors(),
-            ], 422);
+        return response()->json(["message" => "Taxa criada com sucesso", "fee" => $fee], 201);
+    }
+
+    public function updateFee(Request $request, string $id): JsonResponse
+    {
+        $fee = Fee::findOrFail($id);
+        $rules = array_map(fn ($rule) => "sometimes|{$rule}", $this->feeRules());
+        $data = $request->validate($rules + ["status" => "sometimes|in:pending,paid,partial,overdue,cancelled,waived"]);
+
+        if ($fee->payments()->exists() && isset($data["student_id"]) && $data["student_id"] !== $fee->student_id) {
+            throw ValidationException::withMessages(["student_id" => "A taxa já tem pagamentos deste aluno."]);
         }
 
-        $fee = Fee::create([
-            'id' => \Illuminate\Support\Str::uuid(),
-            'tenant_id' => $request->header('X-Tenant-ID'),
-            'student_id' => $request->student_id,
-            'academic_year_id' => $request->academic_year_id,
-            'name' => $request->name,
-            'description' => $request->description,
-            'amount' => $request->amount,
-            'due_date' => $request->due_date,
-            'type' => $request->type,
-            'status' => $request->status ?? 'pending',
-        ]);
+        if (isset($data["amount"]) && $data["amount"] < $fee->amountPaid()) {
+            throw ValidationException::withMessages(["amount" => "O valor é inferior ao que já foi pago."]);
+        }
 
-        return response()->json([
-            'message' => 'Taxa criada com sucesso',
-            'fee' => $fee->load('student', 'academicYear'),
-        ], 201);
+        // Só anular/isentar é decisão manual; os outros estados são calculados.
+        if (isset($data["status"]) && !in_array($data["status"], ["cancelled", "waived"], true)) {
+            $data["status"] = "pending";
+        }
+
+        $fee->update($data);
+        $fee->refreshStatus();
+
+        return response()->json(["message" => "Taxa atualizada com sucesso", "fee" => $fee->load(self::FEE_RELATIONS)]);
     }
 
     /**
-     * Listar pagamentos
+     * Aplica um desconto a uma taxa em aberto (uma única vez por taxa).
      */
+    public function applyDiscount(Request $request, string $id): JsonResponse
+    {
+        $data = $request->validate(["discount_id" => "required|uuid|tenant_exists:discounts"]);
+
+        $fee = DB::transaction(function () use ($data, $id) {
+            $fee = Fee::lockForUpdate()->findOrFail($id);
+            $discount = Discount::lockForUpdate()->findOrFail($data["discount_id"]);
+            $error = match (true) {
+                !in_array($fee->status, ["pending", "partial", "overdue"], true) => "Esta taxa não aceita descontos.",
+                isset($fee->settings["discount"]) => "Esta taxa já tem um desconto aplicado.",
+                $discount->fee_id !== null && $discount->fee_id !== $fee->id => "O desconto destina-se a outra taxa.",
+                !$discount->is_active,
+                $discount->valid_from->gt(today()),
+                $discount->valid_until->lt(today()) => "O desconto não está em vigor.",
+                $discount->max_uses !== null && $discount->used_count >= $discount->max_uses => "O desconto atingiu o limite de utilizações.",
+                default => null,
+            };
+
+            if ($error) {
+                throw ValidationException::withMessages(["discount_id" => $error]);
+            }
+
+            $value = $discount->type === "percentage" ? $fee->amount * $discount->value / 100 : $discount->value;
+            $newAmount = max(round($fee->amount - $value, 2), $fee->amountPaid(), 0);
+            $fee->update([
+                "amount" => $newAmount,
+                "settings" => [...($fee->settings ?? []), "discount" => [
+                    "id" => $discount->id,
+                    "code" => $discount->code,
+                    "original_amount" => $fee->amount,
+                ]],
+            ]);
+            $discount->increment("used_count");
+            $fee->refreshStatus();
+
+            return $fee;
+        });
+
+        return response()->json(["message" => "Desconto aplicado com sucesso", "fee" => $fee->load(self::FEE_RELATIONS)]);
+    }
+
+    public function destroyFee(string $id): JsonResponse
+    {
+        $fee = Fee::findOrFail($id);
+
+        if ($fee->payments()->exists()) {
+            throw ValidationException::withMessages(["fee" => "A taxa já tem pagamentos; cancele-a em vez de a remover."]);
+        }
+
+        $fee->delete();
+
+        return response()->json(["message" => "Taxa removida com sucesso"]);
+    }
+
     public function indexPayments(Request $request): JsonResponse
     {
-        $query = Payment::with(['fee', 'student', 'user']);
+        $request->validate([
+            "per_page" => "sometimes|integer|min:1|max:200",
+            "date_from" => "sometimes|date",
+            "date_to" => "sometimes|date",
+        ]);
+        $query = StudentVisibility::apply(Payment::with(["fee:id,name,amount", "student", "user:id,name"]), $request->user());
 
-        if ($request->has('student_id')) {
-            $query->where('student_id', $request->student_id);
+        foreach (["student_id", "fee_id", "method"] as $column) {
+            $query->when($request->query($column), fn ($q, $value) => $q->where($column, $value));
         }
 
-        if ($request->has('fee_id')) {
-            $query->where('fee_id', $request->fee_id);
-        }
+        $query->when($request->query("date_from"), fn ($q, $date) => $q->where("payment_date", ">=", $date))
+            ->when($request->query("date_to"), fn ($q, $date) => $q->where("payment_date", "<=", $date))
+            ->when($request->query("search"), fn ($q, $term) => $this->searchWithStudent($q, $term, "reference"));
 
-        if ($request->has('date_from')) {
-            $query->whereDate('payment_date', '>=', $request->date_from);
-        }
-
-        if ($request->has('date_to')) {
-            $query->whereDate('payment_date', '<=', $request->date_to);
-        }
-
-        if ($request->has('method')) {
-            $query->where('method', $request->method);
-        }
-
-        $payments = $query->orderBy('payment_date', 'desc')
-            ->paginate($request->get('per_page', 15));
-
-        return response()->json($payments);
+        return response()->json($query->latest("payment_date")->latest()->paginate((int) $request->query("per_page", 15)));
     }
 
-    /**
-     * Criar pagamento
-     */
     public function storePayment(Request $request): JsonResponse
     {
-        $validator = Validator::make($request->all(), [
-            'fee_id' => 'required|uuid|exists:fees,id',
-            'student_id' => 'required|uuid|exists:students,id',
-            'amount' => 'required|numeric|min:0.01',
-            'payment_date' => 'required|date',
-            'method' => 'required|in:cash,card,transfer,pix,check,other',
-            'reference' => 'nullable|string|max:255',
-            'notes' => 'nullable|string',
+        $data = $request->validate([
+            "fee_id" => "required|uuid|tenant_exists:fees",
+            "student_id" => "nullable|uuid|tenant_exists:students",
+            "amount" => "required|numeric|min:0.01",
+            "payment_date" => "required|date",
+            "method" => "required|in:" . self::METHODS,
+            "reference" => "nullable|string|max:255",
+            "notes" => "nullable|string",
         ]);
 
-        if ($validator->fails()) {
-            return response()->json([
-                'message' => 'Dados inválidos',
-                'errors' => $validator->errors(),
-            ], 422);
-        }
+        $payment = DB::transaction(function () use ($request, $data) {
+            // O bloqueio evita que dois pagamentos simultâneos excedam o valor.
+            $fee = Fee::lockForUpdate()->findOrFail($data["fee_id"]);
 
-        return DB::transaction(function () use ($request) {
-            $fee = Fee::find($request->fee_id);
+            if (in_array($fee->status, ["paid", "cancelled", "waived"], true)) {
+                throw ValidationException::withMessages(["fee_id" => "Esta taxa não aceita pagamentos."]);
+            }
 
-            if (!$fee) {
-                return response()->json([
-                    'message' => 'Taxa não encontrada',
-                ], 404);
+            if (!empty($data["student_id"]) && $data["student_id"] !== $fee->student_id) {
+                throw ValidationException::withMessages(["student_id" => "A taxa pertence a outro aluno."]);
+            }
+
+            $remaining = round($fee->amount - $fee->amountPaid(), 2);
+
+            if (round($data["amount"], 2) > $remaining) {
+                throw ValidationException::withMessages([
+                    "amount" => "O valor excede o saldo em dívida (" . number_format($remaining, 2, ",", ".") . ").",
+                ]);
             }
 
             $payment = Payment::create([
-                'id' => \Illuminate\Support\Str::uuid(),
-                'tenant_id' => $request->header('X-Tenant-ID'),
-                'fee_id' => $request->fee_id,
-                'student_id' => $request->student_id,
-                'user_id' => $request->user()->id,
-                'amount' => $request->amount,
-                'payment_date' => $request->payment_date,
-                'method' => $request->method,
-                'reference' => $request->reference,
-                'notes' => $request->notes,
+                ...$data,
+                "student_id" => $fee->student_id,
+                "user_id" => $request->user()->id,
+                "currency" => $fee->currency ?? "BRL",
+                "status" => "completed",
             ]);
+            $fee->refreshStatus();
 
-            // Atualizar status da taxa
-            $totalPaid = $fee->payments()->sum('amount') + $request->amount;
-
-            if ($totalPaid >= $fee->amount) {
-                $fee->update(['status' => 'paid']);
-            } elseif ($totalPaid > 0) {
-                $fee->update(['status' => 'partial']);
-            }
-
-            return response()->json([
-                'message' => 'Pagamento registrado com sucesso',
-                'payment' => $payment->load('fee', 'student'),
-            ], 201);
+            return $payment;
         });
-    }
-
-    /**
-     * Listar despesas
-     */
-    public function indexExpenses(Request $request): JsonResponse
-    {
-        $query = Expense::with(['category', 'user']);
-
-        if ($request->has('category_id')) {
-            $query->where('category_id', $request->category_id);
-        }
-
-        if ($request->has('date_from')) {
-            $query->whereDate('expense_date', '>=', $request->date_from);
-        }
-
-        if ($request->has('date_to')) {
-            $query->whereDate('expense_date', '<=', $request->date_to);
-        }
-
-        if ($request->has('status')) {
-            $query->where('status', $request->status);
-        }
-
-        $expenses = $query->orderBy('expense_date', 'desc')
-            ->paginate($request->get('per_page', 15));
-
-        return response()->json($expenses);
-    }
-
-    /**
-     * Criar despesa
-     */
-    public function storeExpense(Request $request): JsonResponse
-    {
-        $validator = Validator::make($request->all(), [
-            'category_id' => 'required|uuid|exists:expense_categories,id',
-            'name' => 'required|string|max:255',
-            'description' => 'nullable|string',
-            'amount' => 'required|numeric|min:0.01',
-            'expense_date' => 'required|date',
-            'payment_method' => 'required|in:cash,card,transfer,pix,check,other',
-            'supplier' => 'nullable|string|max:255',
-            'document_number' => 'nullable|string|max:100',
-            'status' => 'sometimes|in:pending,paid,cancelled',
-        ]);
-
-        if ($validator->fails()) {
-            return response()->json([
-                'message' => 'Dados inválidos',
-                'errors' => $validator->errors(),
-            ], 422);
-        }
-
-        $expense = Expense::create([
-            'id' => \Illuminate\Support\Str::uuid(),
-            'tenant_id' => $request->header('X-Tenant-ID'),
-            'category_id' => $request->category_id,
-            'name' => $request->name,
-            'description' => $request->description,
-            'amount' => $request->amount,
-            'expense_date' => $request->expense_date,
-            'payment_method' => $request->payment_method,
-            'supplier' => $request->supplier,
-            'document_number' => $request->document_number,
-            'status' => $request->status ?? 'pending',
-            'user_id' => $request->user()->id,
-        ]);
 
         return response()->json([
-            'message' => 'Despesa registrada com sucesso',
-            'expense' => $expense->load('category', 'user'),
+            "message" => "Pagamento registrado com sucesso",
+            "payment" => $payment->load(["fee", "student", "user:id,name"]),
         ], 201);
     }
 
-    /**
-     * Dashboard financeiro
-     */
-    public function dashboard(Request $request): JsonResponse
+    public function indexExpenses(Request $request): JsonResponse
     {
-        $tenantId = $request->header('X-Tenant-ID');
+        $request->validate([
+            "per_page" => "sometimes|integer|min:1|max:200",
+            "date_from" => "sometimes|date",
+            "date_to" => "sometimes|date",
+        ]);
+        $query = Expense::with(["category:id,name,color,icon", "user:id,name"]);
 
-        $totalRevenue = Payment::where('tenant_id', $tenantId)->sum('amount');
-        $totalExpenses = Expense::where('tenant_id', $tenantId)
-            ->where('status', 'paid')
-            ->sum('amount');
-        $pendingFees = Fee::where('tenant_id', $tenantId)
-            ->whereIn('status', ['pending', 'partial', 'overdue'])
-            ->sum('amount');
-        $overdueFees = Fee::where('tenant_id', $tenantId)
-            ->where('status', 'overdue')
-            ->count();
+        foreach (["category_id", "status"] as $column) {
+            $query->when($request->query($column), fn ($q, $value) => $q->where($column, $value));
+        }
+
+        $query->when($request->query("date_from"), fn ($q, $date) => $q->where("expense_date", ">=", $date))
+            ->when($request->query("date_to"), fn ($q, $date) => $q->where("expense_date", "<=", $date))
+            ->when($request->query("search"), function ($q, $term) {
+                $term = "%" . mb_strtolower($term) . "%";
+                $q->where(fn ($w) => $w->whereRaw("lower(name) like ?", [$term])->orWhereRaw("lower(supplier) like ?", [$term]));
+            });
+
+        return response()->json($query->latest("expense_date")->latest()->paginate((int) $request->query("per_page", 15)));
+    }
+
+    public function storeExpense(Request $request): JsonResponse
+    {
+        $expense = Expense::create([
+            "status" => "pending",
+            ...$request->validate($this->expenseRules()),
+            "user_id" => $request->user()->id,
+        ]);
 
         return response()->json([
-            'total_revenue' => $totalRevenue,
-            'total_expenses' => $totalExpenses,
-            'balance' => $totalRevenue - $totalExpenses,
-            'pending_fees' => $pendingFees,
-            'overdue_count' => $overdueFees,
+            "message" => "Despesa registrada com sucesso",
+            "expense" => $expense->load(["category", "user:id,name"]),
+        ], 201);
+    }
+
+    public function updateExpense(Request $request, string $id): JsonResponse
+    {
+        $expense = Expense::findOrFail($id);
+        $expense->update($request->validate(array_map(fn ($rule) => "sometimes|{$rule}", $this->expenseRules())));
+
+        return response()->json([
+            "message" => "Despesa atualizada com sucesso",
+            "expense" => $expense->load(["category", "user:id,name"]),
         ]);
     }
 
-    /**
-     * Listar categorias de despesas
-     */
-    public function indexExpenseCategories(Request $request): JsonResponse
+    public function destroyExpense(string $id): JsonResponse
     {
-        $categories = \App\Modules\Finance\Models\ExpenseCategory::where('tenant_id', $request->header('X-Tenant-ID'))
-            ->where('is_active', true)
-            ->orderBy('name')
-            ->get();
+        Expense::findOrFail($id)->delete();
 
-        return response()->json($categories);
+        return response()->json(["message" => "Despesa removida com sucesso"]);
     }
 
-    /**
-     * Listar descontos
-     */
-    public function indexDiscounts(Request $request): JsonResponse
+    public function dashboard(): JsonResponse
     {
-        $discounts = \App\Modules\Finance\Models\Discount::where('tenant_id', $request->header('X-Tenant-ID'))
-            ->where('is_active', true)
-            ->with('fee')
-            ->orderBy('name')
-            ->get();
+        Fee::markOverdue();
 
-        return response()->json($discounts);
+        $open = Fee::whereIn("status", ["pending", "partial", "overdue"]);
+        $revenue = (float) Payment::where("status", "completed")->sum("amount");
+        $expenses = (float) Expense::where("status", "paid")->sum("amount");
+        $paidOnOpen = (float) Payment::where("status", "completed")->whereIn("fee_id", (clone $open)->select("id"))->sum("amount");
+
+        return response()->json([
+            "total_revenue" => round($revenue, 2),
+            "total_expenses" => round($expenses, 2),
+            "balance" => round($revenue - $expenses, 2),
+            "pending_fees" => round((float) $open->sum("amount") - $paidOnOpen, 2),
+            "overdue_count" => Fee::where("status", "overdue")->count(),
+        ]);
+    }
+
+    private function feeRules(): array
+    {
+        return [
+            "student_id" => "required|uuid|tenant_exists:students",
+            "academic_year_id" => "required|uuid|tenant_exists:academic_years",
+            "name" => "required|string|max:255",
+            "description" => "nullable|string",
+            "amount" => "required|numeric|min:0.01|max:99999999",
+            "due_date" => "required|date",
+            "type" => "required|in:tuition,registration,material,uniform,transport,other",
+        ];
+    }
+
+    private function expenseRules(): array
+    {
+        return [
+            "category_id" => "required|uuid|tenant_exists:expense_categories",
+            "name" => "required|string|max:255",
+            "description" => "nullable|string",
+            "amount" => "required|numeric|min:0.01|max:99999999",
+            "expense_date" => "required|date",
+            "payment_method" => "required|in:" . self::METHODS,
+            "supplier" => "nullable|string|max:255",
+            "document_number" => "nullable|string|max:100",
+            "status" => "sometimes|in:pending,paid,cancelled",
+        ];
+    }
+
+    private function searchWithStudent($query, string $term, string $column)
+    {
+        $term = "%" . mb_strtolower($term) . "%";
+
+        return $query->where(fn ($q) => $q
+            ->whereRaw("lower({$column}) like ?", [$term])
+            ->orWhereHas("student.user", fn ($user) => $user->whereRaw("lower(name) like ?", [$term])));
     }
 }

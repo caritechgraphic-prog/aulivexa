@@ -14,8 +14,8 @@ return new class extends Migration
             $table->foreign("tenant_id")->references("id")->on("tenants")->onDelete("cascade");
             $table->uuid("branch_id")->nullable();
             $table->foreign("branch_id")->references("id")->on("branches")->onDelete("set null");
-            $table->uuid("expense_category_id");
-            $table->foreign("expense_category_id")->references("id")->on("expense_categories")->onDelete("cascade");
+            $table->uuid("category_id");
+            $table->foreign("category_id")->references("id")->on("expense_categories")->onDelete("cascade");
             $table->string("name");
             $table->text("description")->nullable();
             $table->decimal("amount", 10, 2);
@@ -23,7 +23,7 @@ return new class extends Migration
             $table->date("expense_date");
             $table->date("due_date")->nullable();
             $table->date("paid_date")->nullable();
-            $table->string("status")->default("draft"); // draft, pending, paid, cancelled
+            $table->string("status")->default("pending"); // draft, pending, paid, cancelled
             $table->string("payment_method")->nullable(); // cash, card, transfer, pix, boleto, check, other
             $table->string("supplier")->nullable();
             $table->string("document_number")->nullable();

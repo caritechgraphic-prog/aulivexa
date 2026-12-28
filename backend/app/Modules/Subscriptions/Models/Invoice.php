@@ -3,12 +3,20 @@
 namespace App\Modules\Subscriptions\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Modules\Core\Concerns\ReleasesUniqueFields;
+use App\Modules\Core\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Invoice extends Model
 {
-    use HasFactory;
+    use HasFactory, HasUuids, SoftDeletes, ReleasesUniqueFields;
+
+    protected $table = "subscription_invoices";
+
+    protected $appends = ["is_paid", "is_overdue", "formatted_amount"];
 
     protected $fillable = [
         'tenant_id',
@@ -30,10 +38,10 @@ class Invoice extends Model
     ];
 
     protected $casts = [
-        'amount' => 'decimal:2',
-        'period_start' => 'date',
-        'period_end' => 'date',
-        'due_date' => 'date',
+        'amount' => "float",
+        'period_start' => DateOnly::class,
+        'period_end' => DateOnly::class,
+        'due_date' => DateOnly::class,
         'paid_at' => 'datetime',
         'metadata' => 'array',
         'settings' => 'array',
@@ -47,6 +55,16 @@ class Invoice extends Model
     public function subscription(): BelongsTo
     {
         return $this->belongsTo(Subscription::class);
+    }
+
+    public function getIsPaidAttribute(): bool
+    {
+        return $this->isPaid();
+    }
+
+    public function getIsOverdueAttribute(): bool
+    {
+        return $this->isOverdue();
     }
 
     public function isPaid(): bool

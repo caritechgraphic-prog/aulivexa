@@ -3,6 +3,8 @@
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -12,16 +14,27 @@ return Application::configure(basePath: dirname(__DIR__))
         health: "/up",
     )
     ->withMiddleware(function (Middleware $middleware) {
-        $middleware->api(prepend: [
-            \Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful::class,
-        ]);
+        // A API usa apenas tokens Bearer; não há sessão nem página de login no backend.
+        $middleware->redirectGuestsTo(fn () => null);
+        $middleware->api(prepend: [\App\Middleware\NormalizeQuery::class]);
 
         $middleware->alias([
-            "tenant" => \App\Middleware\TenantMiddleware::class,
+            // Não usar "tenant": o stancl/tenancy regista um grupo vazio com esse nome,
+            // que teria prioridade e deixaria as rotas sem isolamento.
+            "institution" => \App\Middleware\TenantMiddleware::class,
+            "module" => \App\Middleware\ModulePermission::class,
+            "enabled" => \App\Middleware\ModuleEnabled::class,
+            "staff" => \App\Middleware\StaffOnly::class,
             "permission" => \Spatie\Permission\Middleware\PermissionMiddleware::class,
             "role" => \Spatie\Permission\Middleware\RoleMiddleware::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
-        //
+        $exceptions->shouldRenderJsonWhen(fn (Request $request) => $request->is("api/*") || $request->expectsJson());
+
+        $exceptions->render(function (NotFoundHttpException $e, Request $request) {
+            if ($request->is("api/*")) {
+                return response()->json(["message" => "Registro não encontrado"], 404);
+            }
+        });
     })->create();

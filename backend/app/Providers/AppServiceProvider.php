@@ -23,7 +23,7 @@ class AppServiceProvider extends ServiceProvider
     {
         Schema::defaultStringLength(191);
 
-        // Gates para permissões globais
+        // Gates para permissÃµes globais
         Gate::before(function ($user, $ability) {
             if ($user->hasRole("super-admin")) {
                 return true;

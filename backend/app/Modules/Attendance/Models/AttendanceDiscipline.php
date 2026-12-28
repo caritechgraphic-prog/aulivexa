@@ -3,12 +3,17 @@
 namespace App\Modules\Attendance\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Modules\Core\Concerns\ReleasesUniqueFields;
+use App\Modules\Core\Concerns\BelongsToTenant;
+use App\Modules\Core\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class AttendanceDiscipline extends Model
 {
-    use HasFactory;
+    use HasFactory, HasUuids, SoftDeletes, ReleasesUniqueFields, BelongsToTenant;
 
     protected $fillable = [
         "tenant_id",
@@ -29,8 +34,8 @@ class AttendanceDiscipline extends Model
     ];
 
     protected $casts = [
-        "date" => "date",
-        "action_date" => "date",
+        "date" => DateOnly::class,
+        "action_date" => DateOnly::class,
         "resolved_at" => "datetime",
         "witnesses" => "array",
         "settings" => "array",
@@ -38,15 +43,15 @@ class AttendanceDiscipline extends Model
 
     public function student(): BelongsTo
     {
-        return $this->belongsTo(\App\Models\User::class, "student_id");
+        return $this->belongsTo(\App\Modules\Students\Models\Student::class, "student_id");
     }
 
-    public function reportedBy(): BelongsTo
+    public function reportedByUser(): BelongsTo
     {
         return $this->belongsTo(\App\Models\User::class, "reported_by");
     }
 
-    public function resolvedBy(): BelongsTo
+    public function resolvedByUser(): BelongsTo
     {
         return $this->belongsTo(\App\Models\User::class, "resolved_by");
     }

@@ -3,12 +3,17 @@
 namespace App\Modules\Teachers\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Modules\Core\Concerns\ReleasesUniqueFields;
+use App\Modules\Core\Concerns\BelongsToTenant;
+use App\Modules\Core\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class TeacherEvaluation extends Model
 {
-    use HasFactory;
+    use HasFactory, HasUuids, SoftDeletes, ReleasesUniqueFields, BelongsToTenant;
 
     protected $fillable = [
         "tenant_id",
@@ -27,9 +32,9 @@ class TeacherEvaluation extends Model
     ];
 
     protected $casts = [
-        "evaluation_date" => "date",
+        "evaluation_date" => DateOnly::class,
         "criteria" => "array",
-        "overall_score" => "decimal:2",
+        "overall_score" => "float",
         "settings" => "array",
     ];
 

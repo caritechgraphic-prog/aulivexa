@@ -3,12 +3,17 @@
 namespace App\Modules\Teachers\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Modules\Core\Concerns\ReleasesUniqueFields;
+use App\Modules\Core\Concerns\BelongsToTenant;
+use App\Modules\Core\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class TeacherLeave extends Model
 {
-    use HasFactory;
+    use HasFactory, HasUuids, SoftDeletes, ReleasesUniqueFields, BelongsToTenant;
 
     protected $fillable = [
         "tenant_id",
@@ -27,8 +32,8 @@ class TeacherLeave extends Model
     ];
 
     protected $casts = [
-        "start_date" => "date",
-        "end_date" => "date",
+        "start_date" => DateOnly::class,
+        "end_date" => DateOnly::class,
         "days_count" => "integer",
         "approved_at" => "datetime",
         "settings" => "array",
@@ -39,7 +44,7 @@ class TeacherLeave extends Model
         return $this->belongsTo(Teacher::class);
     }
 
-    public function approvedBy(): BelongsTo
+    public function approvedByUser(): BelongsTo
     {
         return $this->belongsTo(\App\Models\User::class, "approved_by");
     }

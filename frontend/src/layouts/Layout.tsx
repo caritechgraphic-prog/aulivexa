@@ -1,273 +1,178 @@
-import { Outlet, NavLink, useNavigate } from "react-router-dom";
+import { useState, type FormEvent } from "react";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
- 
- export function Layout() {
-   const { user, logout, hasRole } = useAuth();
-   const navigate = useNavigate();
- 
-   const handleLogout = () => {
-     logout();
-     navigate("/login");
-   };
- 
-   const isSuperAdmin = hasRole("super-admin");
- 
-   return (
-     <div className="min-h-screen bg-gray-50">
-       {/* Sidebar */}
-       <aside className="fixed inset-y-0 left-0 z-50 w-64 bg-white shadow-lg transform transition-transform duration-300 ease-in-out lg:translate-x-0">
-         <div className="flex h-16 items-center justify-between px-4 border-b border-gray-200">
-           <h1 className="text-xl font-bold text-primary-600">AULIVEXA</h1>
-         </div>
-         
-         <nav className="p-4 space-y-1">
-           <NavLink
-             to="/dashboard"
-             className={({ isActive }) =>
-               `flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
-                 isActive
-                   ? "bg-primary-50 text-primary-700"
-                   : "text-gray-700 hover:bg-gray-100"
-               }`
-             }
-           >
-             <i className="fas fa-tachometer-alt w-5 h-5 mr-3" />
-             Dashboard
-           </NavLink>
- 
-           <NavLink
-             to="/notifications"
-             className={({ isActive }) =>
-               `flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
-                 isActive
-                   ? "bg-primary-50 text-primary-700"
-                   : "text-gray-700 hover:bg-gray-100"
-               }`
-             }
-           >
-             <i className="fas fa-bell w-5 h-5 mr-3" />
-             Notificações
-           </NavLink>
- 
-           <NavLink
-             to="/messages"
-             className={({ isActive }) =>
-               `flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
-                 isActive
-                   ? "bg-primary-50 text-primary-700"
-                   : "text-gray-700 hover:bg-gray-100"
-               }`
-             }
-           >
-             <i className="fas fa-envelope w-5 h-5 mr-3" />
-             Mensagens
-           </NavLink>
- 
-           <NavLink
-             to="/announcements"
-             className={({ isActive }) =>
-               `flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
-                 isActive
-                   ? "bg-primary-50 text-primary-700"
-                   : "text-gray-700 hover:bg-gray-100"
-               }`
-             }
-           >
-             <i className="fas fa-bullhorn w-5 h-5 mr-3" />
-             Comunicados
-           </NavLink>
- 
-           <NavLink
-             to="/attendances"
-             className={({ isActive }) =>
-               `flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
-                 isActive
-                   ? "bg-primary-50 text-primary-700"
-                   : "text-gray-700 hover:bg-gray-100"
-               }`
-             }
-           >
-             <i className="fas fa-user-check w-5 h-5 mr-3" />
-             Presenças
-           </NavLink>
- 
-           <NavLink
-             to="/attendance-disciplines"
-             className={({ isActive }) =>
-               `flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
-                 isActive
-                   ? "bg-primary-50 text-primary-700"
-                   : "text-gray-700 hover:bg-gray-100"
-               }`
-             }
-           >
-             <i className="fas fa-gavel w-5 h-5 mr-3" />
-             Disciplina
-           </NavLink>
- 
-           <NavLink
-             to="/timetables"
-             className={({ isActive }) =>
-               `flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
-                 isActive
-                   ? "bg-primary-50 text-primary-700"
-                   : "text-gray-700 hover:bg-gray-100"
-               }`
-             }
-           >
-             <i className="fas fa-calendar-alt w-5 h-5 mr-3" />
-             Horários
-           </NavLink>
- 
-           {/* Subscription navigation for tenant users */}
-           {!isSuperAdmin && user?.tenant_id && (
-             <>
-               <NavLink
-                 to="/subscription"
-                 className={({ isActive }) =>
-                   `flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
-                     isActive
-                       ? "bg-primary-50 text-primary-700"
-                       : "text-gray-700 hover:bg-gray-100"
-                   }`
-                 }
-               >
-                 <i className="fas fa-credit-card w-5 h-5 mr-3" />
-                 Minha Assinatura
-               </NavLink>
- 
-               <NavLink
-                 to="/invoices"
-                 className={({ isActive }) =>
-                   `flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
-                     isActive
-                       ? "bg-primary-50 text-primary-700"
-                       : "text-gray-700 hover:bg-gray-100"
-                   }`
-                 }
-               >
-                 <i className="fas fa-file-invoice w-5 h-5 mr-3" />
-                 Faturas
-               </NavLink>
-             </>
-           )}
- 
-           {isSuperAdmin && (
-             <NavLink
-               to="/institutions"
-               className={({ isActive }) =>
-                 `flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
-                   isActive
-                     ? "bg-primary-50 text-primary-700"
-                     : "text-gray-700 hover:bg-gray-100"
-                 }`
-               }
-             >
-               <i className="fas fa-university w-5 h-5 mr-3" />
-               Instituições
-             </NavLink>
-           )}
- 
-           {isSuperAdmin && (
-             <NavLink
-               to="/subscriptions"
-               className={({ isActive }) =>
-                 `flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
-                   isActive
-                     ? "bg-primary-50 text-primary-700"
-                     : "text-gray-700 hover:bg-gray-100"
-                 }`
-               }
-             >
-               <i className="fas fa-money-bill-wave w-5 h-5 mr-3" />
-               Assinaturas
-             </NavLink>
-           )}
- 
-           <NavLink
-             to="/students"
-             className={({ isActive }) =>
-               `flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
-                 isActive
-                   ? "bg-primary-50 text-primary-700"
-                   : "text-gray-700 hover:bg-gray-100"
-               }`
-             }
-           >
-             <i className="fas fa-user-graduate w-5 h-5 mr-3" />
-             Alunos
-           </NavLink>
- 
-           <NavLink
-             to="/teachers"
-             className={({ isActive }) =>
-               `flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
-                 isActive
-                   ? "bg-primary-50 text-primary-700"
-                   : "text-gray-700 hover:bg-gray-100"
-               }`
-             }
-           >
-             <i className="fas fa-chalkboard-teacher w-5 h-5 mr-3" />
-             Professores
-           </NavLink>
- 
-           <NavLink
-             to="/finance"
-             className={({ isActive }) =>
-               `flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
-                 isActive
-                   ? "bg-primary-50 text-primary-700"
-                   : "text-gray-700 hover:bg-gray-100"
-               }`
-             }
-           >
-             <i className="fas fa-coins w-5 h-5 mr-3" />
-             Financeiro
-           </NavLink>
-         </nav>
- 
-         <div className="absolute bottom-0 left-0 right-0 p-4 border-t border-gray-200">
-           <div className="flex items-center px-3 py-2">
-             <div className="flex-shrink-0">
-               <img className="h-10 w-10 rounded-full bg-gray-200" src={`https://ui-avatars.com/api/?name=${encodeURIComponent(user?.name || "User")}&background=0ea5e9&color=fff`} alt="" />
-             </div>
-             <div className="ml-3 flex-1 min-w-0">
-               <p className="text-sm font-medium text-gray-900 truncate">{user?.name}</p>
-               <p className="text-xs text-gray-500 truncate">{user?.email}</p>
-             </div>
-           </div>
-           <button
-             onClick={handleLogout}
-             className="mt-3 w-full flex items-center px-3 py-2 text-sm font-medium text-gray-700 rounded-lg hover:bg-gray-100 transition-colors"
-           >
-             <i className="fas fa-sign-out-alt w-5 h-5 mr-3" />
-             Sair
-           </button>
-         </div>
-       </aside>
- 
-       {/* Main Content */}
-       <div className="lg:pl-64">
-         {/* Top Bar */}
-         <header className="sticky top-0 z-40 bg-white shadow-sm">
-           <div className="flex items-center justify-between h-16 px-4 sm:px-6 lg:px-8">
-             <h1 className="text-lg font-semibold text-gray-900">
-               {isSuperAdmin ? "Super Admin" : user?.tenant?.name || "AULIVEXA"}
-             </h1>
-             <div className="flex items-center space-x-4">
-               <span className="text-sm text-gray-500">
-                 {user?.tenant ? `Instituição: ${user.tenant.name}` : "Plataforma Global"}
-               </span>
-             </div>
-           </div>
-         </header>
- 
-         {/* Page Content */}
-         <main className="p-4 sm:p-6 lg:p-8">
-           <Outlet />
-         </main>
-       </div>
-     </div>
-   );
- }
+import { api } from "@/services/api";
+import { fetchList } from "@/lib/resource";
+
+interface NavItem {
+  to: string;
+  icon: string;
+  label: string;
+  permission?: string;
+  /** Necessário quando a permissão não identifica o módulo. */
+  module?: string;
+  /** Página da plataforma: não precisa de instituição selecionada. */
+  platform?: boolean;
+  superAdmin?: boolean;
+  tenantOnly?: boolean;
+}
+
+const NAV: NavItem[] = [
+  { to: "/dashboard", icon: "fa-tachometer-alt", label: "Dashboard", platform: true },
+  { to: "/institutions", icon: "fa-university", label: "Instituições", superAdmin: true, platform: true },
+  { to: "/plans/manage", icon: "fa-tags", label: "Planos", superAdmin: true, platform: true },
+  { to: "/subscriptions", icon: "fa-money-bill-wave", label: "Assinaturas", superAdmin: true, platform: true },
+  { to: "/students", icon: "fa-user-graduate", label: "Alunos", permission: "students.view" },
+  { to: "/enrollments", icon: "fa-id-card", label: "Matrículas", permission: "students.view", module: "enrollments" },
+  { to: "/teachers", icon: "fa-chalkboard-teacher", label: "Professores", permission: "teachers.view" },
+  { to: "/academic", icon: "fa-school", label: "Estrutura Académica", permission: "academic.view" },
+  { to: "/assessments", icon: "fa-star", label: "Avaliações e Notas", permission: "assessments.view" },
+  { to: "/attendances", icon: "fa-user-check", label: "Presenças", permission: "attendance.view" },
+  { to: "/attendance-disciplines", icon: "fa-gavel", label: "Disciplina", permission: "attendance.view" },
+  { to: "/timetables", icon: "fa-calendar-alt", label: "Horários", permission: "timetables.view" },
+  { to: "/finance", icon: "fa-coins", label: "Financeiro", permission: "finance.view" },
+  { to: "/announcements", icon: "fa-bullhorn", label: "Comunicados", module: "communication" },
+  { to: "/messages", icon: "fa-envelope", label: "Mensagens", module: "communication" },
+  { to: "/notifications", icon: "fa-bell", label: "Notificações" },
+  { to: "/users", icon: "fa-users-cog", label: "Utilizadores", permission: "users.view" },
+  { to: "/subscription", icon: "fa-credit-card", label: "Minha Assinatura", permission: "subscriptions.view", platform: true, tenantOnly: true },
+  { to: "/invoices", icon: "fa-file-invoice", label: "Faturas", permission: "subscriptions.view", platform: true },
+];
+
+function useUnread(kind: "messages" | "notifications", enabled: boolean) {
+  const { data } = useQuery({
+    queryKey: ["unread", kind],
+    queryFn: async () => (await api.get<{ unread_count: number }>(`/v1/${kind}/unread-count`)).data.unread_count,
+    enabled,
+    refetchInterval: 60_000,
+  });
+  return data ?? 0;
+}
+
+export function Layout() {
+  const { user, logout, hasRole, hasModule, hasPermission, tenantId, selectTenant } = useAuth();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const isSuperAdmin = hasRole("super-admin");
+  const unread: Record<string, number> = {
+    "/messages": useUnread("messages", !!tenantId && hasModule("communication")),
+    "/notifications": useUnread("notifications", !!tenantId),
+  };
+  const { data: institutions } = useQuery({
+    queryKey: ["institution-selector"],
+    queryFn: () => fetchList<{ id: string; name: string }>("institutions", { per_page: 200 }),
+    enabled: isSuperAdmin,
+  });
+
+  const items = NAV.filter(
+    (item) =>
+      (!item.superAdmin || isSuperAdmin) &&
+      (!item.tenantOnly || !isSuperAdmin) &&
+      (!item.permission || hasPermission(item.permission)) &&
+      (!item.module || hasModule(item.module)) &&
+      (item.platform || !!tenantId)
+  );
+  const current = NAV.find((item) => pathname === item.to);
+  const module = current?.module ?? current?.permission?.split(".")[0];
+  const moduleOff = !!module && !hasModule(module);
+  const needsTenant = !!current && !current.platform && !tenantId;
+
+  const searchStudents = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const term = String(new FormData(event.currentTarget).get("q")).trim();
+    if (term) navigate(`/students?search=${encodeURIComponent(term)}`);
+    event.currentTarget.reset();
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      {open && <div className="fixed inset-0 z-40 bg-gray-900/50 lg:hidden" onClick={() => setOpen(false)} />}
+      <aside className={`fixed inset-y-0 left-0 z-50 w-64 bg-navy-900 flex flex-col transition-transform lg:translate-x-0 ${open ? "translate-x-0" : "-translate-x-full"}`}>
+        <div className="flex h-16 shrink-0 items-center gap-3 px-5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-600 text-white"><i className="fas fa-graduation-cap" /></span>
+          <span className="text-lg font-bold tracking-wide text-white">AULIVEXA</span>
+        </div>
+        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1 [scrollbar-color:#1b3164_transparent] [scrollbar-width:thin]">
+          {items.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              onClick={() => setOpen(false)}
+              className={({ isActive }) =>
+                `flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
+                  isActive ? "bg-primary-600 text-white" : "text-slate-300 hover:bg-navy-700 hover:text-white"
+                }`
+              }
+            >
+              <i className={`fas ${item.icon} w-5 mr-3 text-center`} />
+              <span className="flex-1">{item.label}</span>
+              {unread[item.to] > 0 && <span className="px-2 text-xs rounded-full bg-red-600 text-white">{unread[item.to]}</span>}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="shrink-0 p-3 border-t border-navy-700">
+          <NavLink to="/account" onClick={() => setOpen(false)} className="flex items-center rounded-lg p-2 hover:bg-navy-700">
+            <span className="h-10 w-10 shrink-0 rounded-full bg-primary-600 text-white flex items-center justify-center font-bold">
+              {user?.name.charAt(0).toUpperCase()}
+            </span>
+            <span className="ml-3 min-w-0">
+              <span className="block text-sm font-medium text-white truncate">{user?.name}</span>
+              <span className="block text-xs text-slate-400 truncate">{user?.email}</span>
+            </span>
+          </NavLink>
+          <button type="button" onClick={logout} className="mt-1 w-full flex items-center px-3 py-2 text-sm font-medium text-slate-300 rounded-lg hover:bg-navy-700 hover:text-white">
+            <i className="fas fa-sign-out-alt w-5 mr-3" />
+            Sair
+          </button>
+        </div>
+      </aside>
+
+      <div className="lg:pl-64">
+        <header className="sticky top-0 z-30 bg-navy-900 flex items-center justify-between gap-4 h-16 px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center min-w-0">
+            <button type="button" className="lg:hidden mr-4 text-white" aria-label="Abrir menu" onClick={() => setOpen(true)}>
+              <i className="fas fa-bars" />
+            </button>
+            <span className="font-semibold text-white truncate">{isSuperAdmin ? "Super Admin" : user?.tenant?.name ?? "AULIVEXA"}</span>
+          </div>
+          <div className="flex min-w-0 items-center justify-end gap-3">
+          {!!tenantId && hasPermission("students.view") && (
+            <form onSubmit={searchStudents} role="search" className="relative hidden md:block">
+              <i className="fas fa-search pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400" />
+              <input name="q" type="search" aria-label="Pesquisar alunos" placeholder="Pesquisar alunos..." className="w-64 rounded-lg border-0 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-primary-400" />
+            </form>
+          )}
+          {!!tenantId && (
+            <Link to="/notifications" aria-label={`Notificações${unread["/notifications"] ? ` (${unread["/notifications"]} por ler)` : ""}`} className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-200 hover:bg-navy-700 hover:text-white">
+              <i className="fas fa-bell" />
+              {unread["/notifications"] > 0 && <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-navy-900" />}
+            </Link>
+          )}
+          {isSuperAdmin && (
+            <select aria-label="Instituição ativa" value={tenantId ?? ""} onChange={(e) => selectTenant(e.target.value || null)} className="min-w-0 max-w-[16rem] rounded-lg border border-navy-700 bg-navy-800 px-3 py-2 text-sm text-white">
+              <option value="">Plataforma (sem instituição)</option>
+              {institutions?.data.map((institution) => <option key={institution.id} value={institution.id}>{institution.name}</option>)}
+            </select>
+          )}
+          </div>
+        </header>
+        <main className="p-4 sm:p-6 lg:p-8">
+          {user?.tenant && !["active", "trial"].includes(user.tenant.status) && (
+            <div className="mb-6 bg-yellow-50 text-yellow-800 p-4 rounded-lg text-sm">
+              A instituição está suspensa ou cancelada. Apenas a assinatura e as faturas estão disponíveis.
+            </div>
+          )}
+          {needsTenant ? (
+            <p className="text-gray-600">Selecione uma instituição no topo da página para ver estes dados.</p>
+          ) : moduleOff ? (
+            <p className="text-gray-600">Este módulo não está ativo na sua instituição.</p>
+          ) : (
+            <Outlet key={tenantId ?? "platform"} />
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}

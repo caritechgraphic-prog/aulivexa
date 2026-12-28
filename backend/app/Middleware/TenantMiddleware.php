@@ -2,79 +2,66 @@
 
 namespace App\Middleware;
 
+use App\Modules\Core\Models\Tenant;
+use App\Modules\Core\Support\TenantContext;
 use Closure;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
-use Stancl\Tenancy\Middleware\UniversalRoutes;
 
+/**
+ * Determina a instituiÃ§Ã£o ativa do pedido e valida o acesso do utilizador.
+ *
+ * Uso: "institution" ou "institution:optional". No modo opcional o super admin pode
+ * escrever sem instituiÃ§Ã£o selecionada e o administrador de uma instituiÃ§Ã£o
+ * suspensa continua a poder tratar da assinatura.
+ */
 class TenantMiddleware
 {
-    /**
-     * Handle an incoming request.
-     */
-    public function handle(Request $request, Closure $next)
+    public function handle(Request $request, Closure $next, string $mode = "required")
     {
-        // Se for uma rota universal (login, registro, etc.), pula a verificação de tenant
-        if ($this->isUniversalRoute($request)) {
-            return $next($request);
+        $user = $request->user();
+
+        if (!$user) {
+            return response()->json(["message" => "NÃ£o autenticado"], 401);
         }
 
-        // Verifica se o usuário está autenticado
-        if (!Auth::check()) {
-            return response()->json([
-                "message" => "Não autenticado"
-            ], 401);
+        $optional = $mode === "optional";
+        $requested = $request->header("X-Tenant-ID") ?: null;
+
+        if ($user->isSuperAdmin()) {
+            if ($requested && !Tenant::whereKey($requested)->exists()) {
+                return response()->json(["message" => "InstituiÃ§Ã£o nÃ£o encontrada"], 404);
+            }
+
+            if (!$requested && !$optional && !$request->isMethodSafe()) {
+                return response()->json([
+                    "message" => "Selecione uma instituiÃ§Ã£o antes de efetuar esta operaÃ§Ã£o",
+                ], 422);
+            }
+
+            return $this->runFor($requested, $request, $next);
         }
 
-        $user = Auth::user();
+        $tenantId = $requested ?? $user->getCurrentTenant()?->id;
 
-        // Super Admin pode acessar tudo
-        if ($user->hasRole("super-admin")) {
-            return $next($request);
+        if (!$tenantId) {
+            return response()->json(["message" => "UsuÃ¡rio nÃ£o associado a nenhuma instituiÃ§Ã£o"], 403);
         }
 
-        // Verifica se o usuário tem tenant associado
-        if (!$user->tenant_id) {
-            return response()->json([
-                "message" => "Usuário não associado a nenhuma instituição"
-            ], 403);
+        $tenant = Tenant::find($tenantId);
+
+        if (!$tenant || !$user->is_active || !$user->hasTenantAccess($tenantId)) {
+            return response()->json(["message" => "Acesso negado a esta instituiÃ§Ã£o"], 403);
         }
 
-        // O middleware de tenancy do Stancl já define o tenant baseado no domínio/subdomínio
-        // Aqui apenas validamos se o usuário pertence ao tenant atual
-        $tenant = tenant();
-
-        if ($tenant && $user->tenant_id !== $tenant->id) {
-            return response()->json([
-                "message" => "Acesso negado a esta instituição"
-            ], 403);
+        if (!$tenant->allowsAccess() && !($optional && $user->hasRole("admin"))) {
+            return response()->json(["message" => "InstituiÃ§Ã£o suspensa ou cancelada"], 403);
         }
 
-        return $next($request);
+        return $this->runFor($tenantId, $request, $next);
     }
 
-    /**
-     * Verifica se a rota é universal (não requer tenant)
-     */
-    protected function isUniversalRoute(Request $request): bool
+    private function runFor(?string $tenantId, Request $request, Closure $next)
     {
-        $universalRoutes = [
-            "api/v1/auth/login",
-            "api/v1/auth/register",
-            "api/v1/auth/forgot-password",
-            "api/v1/auth/reset-password",
-            "api/v1/institutions", // Para criação de instituição pelo super admin
-        ];
-
-        $path = $request->path();
-
-        foreach ($universalRoutes as $route) {
-            if (str_starts_with($path, $route)) {
-                return true;
-            }
-        }
-
-        return false;
+        return TenantContext::run($tenantId, fn () => $next($request));
     }
 }
-

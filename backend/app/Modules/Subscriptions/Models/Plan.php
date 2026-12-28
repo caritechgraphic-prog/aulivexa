@@ -3,11 +3,16 @@
 namespace App\Modules\Subscriptions\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Modules\Core\Concerns\ReleasesUniqueFields;
 use Illuminate\Database\Eloquent\Model;
 
 class Plan extends Model
 {
-    use HasFactory;
+    use HasFactory, HasUuids, SoftDeletes, ReleasesUniqueFields;
+
+    protected $appends = ["formatted_price_monthly", "formatted_price_yearly", "yearly_discount_percent"];
 
     protected $fillable = [
         'name',
@@ -32,8 +37,8 @@ class Plan extends Model
     ];
 
     protected $casts = [
-        'price_monthly' => 'decimal:2',
-        'price_yearly' => 'decimal:2',
+        'price_monthly' => "float",
+        'price_yearly' => "float",
         'max_students' => 'integer',
         'max_teachers' => 'integer',
         'max_branches' => 'integer',
