@@ -32,17 +32,27 @@ use RuntimeException;
  * Dados fictícios para experimentar o sistema localmente:
  *   php artisan db:seed --class=DemoSeeder
  *
- * Todas as contas usam a senha PASSWORD, por isso nunca corre em produção.
+ * Todas as contas usam a mesma senha: DEMO_PASSWORD ou, só em ambiente local,
+ * LOCAL_PASSWORD. Nunca corre em produção.
  */
 class DemoSeeder extends Seeder
 {
-    public const PASSWORD = "demo12345";
+    private const LOCAL_PASSWORD = "demo12345";
+
+    private string $password;
 
     public function run(UserAccountService $accounts, EnrollmentService $enrollments, BillingService $billing): void
     {
         if (app()->isProduction()) {
             throw new RuntimeException("O DemoSeeder não pode ser usado em produção.");
         }
+
+        $configured = config("app.demo_password");
+        $isLocal = app()->environment("local", "testing");
+        if (! $isLocal && (blank($configured) || $configured === self::LOCAL_PASSWORD)) {
+            throw new RuntimeException("Defina DEMO_PASSWORD com uma senha própria antes de criar os dados de demonstração.");
+        }
+        $this->password = $configured ?: self::LOCAL_PASSWORD;
 
         if (Tenant::where("slug", "escola-demo")->exists()) {
             $this->command?->info("Os dados de demonstração já existem.");
@@ -52,7 +62,7 @@ class DemoSeeder extends Seeder
 
         DB::transaction(function () use ($accounts, $enrollments, $billing) {
             $root = User::create([
-                "name" => "Super Admin", "email" => "super@demo.test", "password" => self::PASSWORD, "is_active" => true,
+                "name" => "Super Admin", "email" => "super@demo.test", "password" => $this->password, "is_active" => true,
             ]);
             $root->assignRole("super-admin");
 
@@ -78,7 +88,7 @@ class DemoSeeder extends Seeder
             TenantContext::run($tenant->id, fn () => $this->school($accounts, $enrollments));
         });
 
-        $this->command?->info("Contas: super, admin, secretaria, financeiro, professor1, aluno1 e encarregado @demo.test (senha " . self::PASSWORD . ")");
+        $this->command?->info("Contas: super, admin, secretaria, financeiro, professor1, aluno1 e encarregado @demo.test (senha: DEMO_PASSWORD ou, em ambiente local, a do README)");
     }
 
     private function school(UserAccountService $accounts, EnrollmentService $enrollments): void
@@ -99,7 +109,7 @@ class DemoSeeder extends Seeder
         }
 
         $account = fn (string $name, string $login, string $role) => $accounts->create([
-            "name" => $name, "email" => "{$login}@demo.test", "password" => self::PASSWORD, "branch_id" => $branch->id,
+            "name" => $name, "email" => "{$login}@demo.test", "password" => $this->password, "branch_id" => $branch->id,
         ], $role);
 
         $admin = $account("Amélia Administradora", "admin", "admin");

@@ -104,7 +104,7 @@ Dados de demonstração, só para desenvolvimento:
 php artisan db:seed --class=DemoSeeder
 ```
 
-Contas criadas, todas com a senha `demo12345`: `super@demo.test`, `admin@demo.test`, `secretaria@demo.test`, `financeiro@demo.test`, `professor1@demo.test`, `aluno1@demo.test`, `encarregado@demo.test`.
+Contas criadas, com a senha definida em `DEMO_PASSWORD` (em ambiente local, por omissão, `demo12345`; noutros ambientes é obrigatório definir outra): `super@demo.test`, `admin@demo.test`, `secretaria@demo.test`, `financeiro@demo.test`, `professor1@demo.test`, `aluno1@demo.test`, `encarregado@demo.test`.
 
 Em produção:
 

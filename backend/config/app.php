@@ -12,6 +12,9 @@
 
      "frontend_url" => env("FRONTEND_URL", "http://localhost:5173"),
  
+     // Senha das contas do DemoSeeder; obrigatória fora do ambiente local.
+     "demo_password" => env("DEMO_PASSWORD"),
+
      "asset_url" => env("ASSET_URL"),
  
      "timezone" => "Africa/Johannesburg",
