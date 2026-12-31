@@ -232,7 +232,7 @@ class FinanceController extends CrudController
                 ...$data,
                 "student_id" => $fee->student_id,
                 "user_id" => $request->user()->id,
-                "currency" => $fee->currency ?? "BRL",
+                "currency" => $fee->currency ?? "MZN",
                 "status" => "completed",
             ]);
             $fee->refreshStatus();

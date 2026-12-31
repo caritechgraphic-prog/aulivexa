@@ -15,7 +15,7 @@ return new class extends Migration
             $table->text('description')->nullable();
             $table->decimal('price_monthly', 10, 2)->default(0);
             $table->decimal('price_yearly', 10, 2)->default(0);
-            $table->string('currency', 3)->default('BRL');
+            $table->string('currency', 3)->default('MZN');
             $table->unsignedInteger('max_students')->nullable();
             $table->unsignedInteger('max_teachers')->nullable();
             $table->unsignedInteger('max_branches')->nullable();

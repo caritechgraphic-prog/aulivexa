@@ -108,3 +108,21 @@ it("cria o super administrador pela linha de comandos", function () {
     $this->artisan("aulivexa:admin", ["email" => "dono@a.test", "--password" => "segredo123"])->assertSuccessful();
     $this->postJson("/api/v1/auth/login", ["email" => "dono@a.test", "password" => "segredo123"])->assertOk()->assertJsonPath("user.roles", ["super-admin"]);
 });
+
+it("mostra ao público os preços em meticais e os contactos definidos pelo super administrador", function () {
+    $this->getJson("/api/v1/contact")->assertOk()->assertJsonStructure(["whatsapp", "phone", "email", "address"]);
+    $contact = ["whatsapp" => "+258 84 123 4567", "phone" => "", "email" => "vendas@a.test", "address" => "Maputo"];
+    $this->putJson("/api/v1/contact", $contact)->assertUnauthorized();
+    $this->loginAs($this->user($this->school(), "admin"))->putJson("/api/v1/contact", $contact)->assertForbidden();
+
+    root($this);
+    $this->putJson("/api/v1/contact", [...$contact, "whatsapp" => "javascript:1"])->assertUnprocessable();
+    $this->putJson("/api/v1/contact", $contact)->assertOk();
+    $this->putJson("/api/v1/contact", [...$contact, "address" => "Beira"])->assertOk();
+    $this->postJson("/api/v1/plans", ["name" => "Base", "slug" => "base", "price_monthly" => 2500, "price_yearly" => 25000])
+        ->assertCreated()->assertJsonPath("currency", "MZN");
+
+    $this->app["auth"]->forgetGuards();
+    $this->getJson("/api/v1/contact")->assertOk()->assertExactJson([...$contact, "phone" => null, "address" => "Beira"]);
+    $this->getJson("/api/v1/plans")->assertOk()->assertJsonPath("0.formatted_price_monthly", "2.500,00 MT");
+});

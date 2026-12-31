@@ -17,7 +17,7 @@ return new class extends Migration
             $table->string('invoice_number')->unique();
             $table->string('status'); // draft, open, paid, void, uncollectible
             $table->decimal('amount', 10, 2);
-            $table->string('currency', 3)->default('BRL');
+            $table->string('currency', 3)->default('MZN');
             $table->string('billing_cycle'); // monthly, yearly
             $table->date('period_start');
             $table->date('period_end');

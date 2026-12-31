@@ -19,7 +19,7 @@ return new class extends Migration
             $table->string("name");
             $table->text("description")->nullable();
             $table->decimal("amount", 10, 2);
-            $table->string("currency", 3)->default("BRL");
+            $table->string("currency", 3)->default("MZN");
             $table->date("expense_date");
             $table->date("due_date")->nullable();
             $table->date("paid_date")->nullable();

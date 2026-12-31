@@ -12,6 +12,7 @@ use App\Modules\Communication\Http\Controllers\NotificationController;
 use App\Modules\Core\Http\Controllers\DashboardController;
 use App\Modules\Enrollments\Http\Controllers\EnrollmentController;
 use App\Modules\Finance\Http\Controllers\FinanceController;
+use App\Modules\Core\Http\Controllers\ContactController;
 use App\Modules\Institutions\Http\Controllers\InstitutionController;
 use App\Modules\Institutions\Http\Controllers\SettingController;
 use App\Modules\Students\Http\Controllers\StudentController;
@@ -51,6 +52,7 @@ Route::prefix("v1")->group(function () use ($crud) {
     });
     Route::get("plans", [PlanController::class, "index"]);
     Route::get("plans/{id}", [PlanController::class, "show"]);
+    Route::get("contact", [ContactController::class, "show"]);
 
     Route::middleware("auth:sanctum")->group(function () use ($crud) {
         Route::prefix("auth")->controller(AuthController::class)->group(function () {
@@ -75,6 +77,7 @@ Route::prefix("v1")->group(function () use ($crud) {
             Route::post("plans", [PlanController::class, "store"]);
             Route::put("plans/{id}", [PlanController::class, "update"]);
             Route::delete("plans/{id}", [PlanController::class, "destroy"]);
+            Route::put("contact", [ContactController::class, "update"]);
         });
 
         // Assinaturas: acessíveis também quando a instituição está suspensa

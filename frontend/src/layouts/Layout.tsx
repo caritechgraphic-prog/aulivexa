@@ -23,6 +23,7 @@ const NAV: NavItem[] = [
   { to: "/dashboard", icon: "fa-tachometer-alt", label: "Dashboard", platform: true },
   { to: "/institutions", icon: "fa-university", label: "Instituições", superAdmin: true, platform: true },
   { to: "/plans/manage", icon: "fa-tags", label: "Planos", superAdmin: true, platform: true },
+  { to: "/contact-settings", icon: "fa-address-book", label: "Contactos do site", superAdmin: true, platform: true },
   { to: "/subscriptions", icon: "fa-money-bill-wave", label: "Assinaturas", superAdmin: true, platform: true },
   { to: "/students", icon: "fa-user-graduate", label: "Alunos", permission: "students.view" },
   { to: "/enrollments", icon: "fa-id-card", label: "Matrículas", permission: "students.view", module: "enrollments" },

@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { useContact } from "@/hooks/useContact";
+import { DemoLink } from "./DemoLink";
+import { Pricing } from "./Pricing";
+import { focus, heading, wrap } from "./styles";
 import { AREAS, DAYS, HOURS, QUESTIONS, ROLES, ROLL, STATUSES, STEPS, SUBJECT_STYLE, WEEK } from "./content";
 
-const wrap = "mx-auto w-full max-w-6xl px-5 sm:px-8";
-const focus = "focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary-600";
-const heading = "text-3xl font-bold leading-tight tracking-tight sm:text-[2.75rem]";
 
 function Logo({ light = false }: { light?: boolean }) {
   return (
@@ -23,6 +24,7 @@ function Header() {
         <nav aria-label="Principal" className="flex items-center gap-7 text-[15px] font-medium text-slate-700">
           <a href="#percurso" className={`hidden hover:text-primary-700 md:block ${focus}`}>O que faz</a>
           <a href="#perfis" className={`hidden hover:text-primary-700 md:block ${focus}`}>Para quem</a>
+          <a href="#precos" className={`hidden hover:text-primary-700 md:block ${focus}`}>Preços</a>
           <a href="#perguntas" className={`hidden hover:text-primary-700 md:block ${focus}`}>Perguntas</a>
           <Link to="/login" className={`flex min-h-[44px] items-center rounded-full bg-navy-900 px-6 text-white hover:bg-primary-700 ${focus}`}>Entrar</Link>
         </nav>
@@ -97,7 +99,7 @@ function Hero() {
             Matrículas, horários, presenças, notas e pagamentos no mesmo sistema, com um acesso próprio para cada pessoa.
           </p>
           <div className="flex flex-wrap gap-3 font-semibold">
-            <Link to="/login" className={`flex min-h-[52px] items-center rounded-full bg-primary-600 px-8 text-white hover:bg-primary-700 ${focus}`}>Entrar na conta</Link>
+            <DemoLink className={`flex min-h-[52px] items-center rounded-full bg-primary-600 px-8 text-white hover:bg-primary-700 ${focus}`}>Pedir demonstração</DemoLink>
             <a href="#percurso" className={`flex min-h-[52px] items-center rounded-full px-6 text-navy-900 ring-1 ring-inset ring-slate-300 hover:ring-navy-900 ${focus}`}>Ver o que faz</a>
           </div>
         </div>
@@ -227,11 +229,29 @@ function Questions() {
 }
 
 function Closing() {
+  const { data: contact } = useContact();
+  const lines = [
+    ["WhatsApp", contact?.whatsapp, `https://wa.me/${contact?.whatsapp?.replace(/\D/g, "")}`],
+    ["Telefone", contact?.phone, `tel:${contact?.phone?.replace(/[^\d+]/g, "")}`],
+    ["Email", contact?.email, `mailto:${contact?.email}`],
+    ["Endereço", contact?.address, null],
+  ].filter(([, value]) => value);
+
   return (
-    <footer className="bg-primary-600 text-white">
-      <div className={`${wrap} flex flex-col gap-8 py-16 sm:py-20 lg:flex-row lg:items-center lg:justify-between`}>
-        <h2 className={`${heading} max-w-2xl`}>A sua escola já usa o AULIVEXA?</h2>
-        <Link to="/login" className={`flex min-h-[52px] items-center self-start rounded-full bg-white px-8 font-semibold text-primary-800 hover:bg-primary-50 ${focus}`}>Entrar na conta</Link>
+    <footer id="contactos" className="scroll-mt-16 bg-primary-600 text-white">
+      <div className={`${wrap} grid gap-12 py-16 sm:py-24 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]`}>
+        <div>
+          <h2 className={`${heading} max-w-xl`}>Veja o AULIVEXA com os dados da sua escola</h2>
+          <DemoLink className={`mt-8 inline-flex min-h-[52px] items-center rounded-full bg-white px-8 font-semibold text-primary-800 hover:bg-primary-50 ${focus}`}>Pedir demonstração</DemoLink>
+        </div>
+        <dl className="space-y-5 text-lg">
+          {lines.map(([label, value, href]) => (
+            <div key={label}>
+              <dt className="text-base text-primary-100">{label}</dt>
+              <dd className="font-semibold [overflow-wrap:anywhere]">{href ? <a href={href} className="hover:underline">{value}</a> : value}</dd>
+            </div>
+          ))}
+        </dl>
       </div>
       <div className={wrap}>
         <div className="flex flex-wrap items-center justify-between gap-4 border-t border-white/25 py-7">
@@ -252,6 +272,7 @@ export function LandingPage() {
         <Journey />
         <Roles />
         <Schools />
+        <Pricing />
         <Questions />
       </main>
       <Closing />

@@ -14,6 +14,8 @@ class Plan extends Model
 
     protected $appends = ["formatted_price_monthly", "formatted_price_yearly", "yearly_discount_percent"];
 
+    protected $attributes = ["currency" => "MZN"];
+
     protected $fillable = [
         'name',
         'slug',
@@ -57,12 +59,12 @@ class Plan extends Model
 
     public function getFormattedPriceMonthlyAttribute(): string
     {
-        return number_format($this->price_monthly, 2, ',', '.') . ' ' . $this->currency;
+        return number_format($this->price_monthly, 2, ',', '.') . ' ' . ($this->currency === "MZN" ? "MT" : $this->currency);
     }
 
     public function getFormattedPriceYearlyAttribute(): string
     {
-        return number_format($this->price_yearly, 2, ',', '.') . ' ' . $this->currency;
+        return number_format($this->price_yearly, 2, ',', '.') . ' ' . ($this->currency === "MZN" ? "MT" : $this->currency);
     }
 
     public function getYearlyDiscountPercentAttribute(): int

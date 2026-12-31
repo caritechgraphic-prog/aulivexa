@@ -18,6 +18,8 @@ class Invoice extends Model
 
     protected $appends = ["is_paid", "is_overdue", "formatted_amount"];
 
+    protected $attributes = ["currency" => "MZN"];
+
     protected $fillable = [
         'tenant_id',
         'subscription_id',
@@ -79,6 +81,6 @@ class Invoice extends Model
 
     public function getFormattedAmountAttribute(): string
     {
-        return number_format($this->amount, 2, ',', '.') . ' ' . $this->currency;
+        return number_format($this->amount, 2, ',', '.') . ' ' . ($this->currency === "MZN" ? "MT" : $this->currency);
     }
 }

@@ -15,7 +15,7 @@ export function formatDateTime(value?: string | null): string {
 }
 
 export function formatCurrency(value?: number | null): string {
-  return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value ?? 0);
+  return `${new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value ?? 0)} MT`;
 }
 
 /** Data local de hoje em "Y-m-d" (toISOString usaria a data em UTC). */

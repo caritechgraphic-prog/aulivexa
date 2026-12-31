@@ -17,7 +17,7 @@ return new class extends Migration
             $table->uuid("student_id");
             $table->foreign("student_id")->references("id")->on("students")->onDelete("cascade");
             $table->decimal("amount", 10, 2);
-            $table->string("currency", 3)->default("BRL");
+            $table->string("currency", 3)->default("MZN");
             $table->string("method"); // cash, card, transfer, pix, boleto, check, other
             $table->string("transaction_id")->nullable();
             $table->string("reference_number")->nullable();

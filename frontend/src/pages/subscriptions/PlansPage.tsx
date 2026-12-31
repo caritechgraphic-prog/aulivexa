@@ -1,4 +1,5 @@
 
+import { formatCurrency } from "@/lib/format";
 import { usePlans } from "@/hooks/useSubscriptions";
 import { Link } from "react-router-dom";
 
@@ -46,13 +47,13 @@ export function PlansPage() {
               <div className="mb-6 text-center">
                 <div className="flex items-baseline justify-center space-x-1">
                   <span className="text-4xl font-bold text-gray-900">
-                    {plan.formatted_price_monthly || `R$ ${plan.price_monthly.toFixed(2).replace(".", ",")}`}
+                    {plan.formatted_price_monthly || formatCurrency(plan.price_monthly)}
                   </span>
                   <span className="text-gray-500">/mês</span>
                 </div>
                 <div className="mt-2 text-sm text-gray-500">
                   ou <span className="font-medium text-gray-900">
-                    {plan.formatted_price_yearly || `R$ ${plan.price_yearly.toFixed(2).replace(".", ",")}`}
+                    {plan.formatted_price_yearly || formatCurrency(plan.price_yearly)}
                   </span>/ano
                   {!!plan.yearly_discount_percent && (
                     <span className="ml-2 px-2 py-0.5 bg-green-100 text-green-800 text-xs rounded">
@@ -139,7 +140,7 @@ export function PlansPage() {
                   .sort((a, b) => a.sort_order - b.sort_order)
                   .map((plan) => (
                     <td key={plan.id} className="px-4 py-3 text-center text-sm text-gray-900">
-                      {plan.formatted_price_monthly || `R$ ${plan.price_monthly.toFixed(2).replace(".", ",")}`}
+                      {plan.formatted_price_monthly || formatCurrency(plan.price_monthly)}
                     </td>
                   ))}
               </tr>
@@ -150,7 +151,7 @@ export function PlansPage() {
                   .sort((a, b) => a.sort_order - b.sort_order)
                   .map((plan) => (
                     <td key={plan.id} className="px-4 py-3 text-center text-sm text-gray-900">
-                      {plan.formatted_price_yearly || `R$ ${plan.price_yearly.toFixed(2).replace(".", ",")}`}
+                      {plan.formatted_price_yearly || formatCurrency(plan.price_yearly)}
                     </td>
                   ))}
               </tr>

@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useSearchParams } from "react-router-dom";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { SuperAdminRoute } from "@/components/auth/SuperAdminRoute";
 import { PageLoader } from "@/components/PageLoader";
@@ -31,11 +31,14 @@ const PlansPage = page(() => import("@/pages/subscriptions/PlansPage"), "PlansPa
 const SubscriptionsPage = page(() => import("@/pages/subscriptions/SubscriptionsPage"), "SubscriptionsPage");
 const TeachersPage = page(() => import("@/pages/teachers/TeachersPage"), "TeachersPage");
 const TimetablesPage = page(() => import("@/pages/timetables/TimetablesPage"), "TimetablesPage");
+const ContactPage = page(() => import("@/pages/platform/ContactPage"), "ContactPage");
 const UsersPage = page(() => import("@/pages/users/UsersPage"), "UsersPage");
 
-/** Visitantes veem a apresentação; quem já entrou segue para o painel. */
+/** Visitantes veem a apresentação; quem já entrou segue para o painel, salvo em /?ver=site. */
 function Home() {
   const { user, isLoading } = useAuth();
+  const [params] = useSearchParams();
+  if (params.get("ver") === "site") return <LandingPage />;
   if (isLoading) return <PageLoader />;
   return user ? <Navigate to="/dashboard" replace /> : <LandingPage />;
 }
@@ -77,6 +80,7 @@ function App() {
               <Route path="/institutions/:id/edit" element={<InstitutionFormPage />} />
               <Route path="/subscriptions" element={<SubscriptionsPage />} />
               <Route path="/plans/manage" element={<ManagePlansPage />} />
+              <Route path="/contact-settings" element={<ContactPage />} />
             </Route>
           </Route>
         </Route>

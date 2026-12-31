@@ -1,3 +1,4 @@
+import { formatCurrency } from "@/lib/format";
 import { useState } from "react";
 import { useInvoices, useMarkInvoiceAsPaid, type Invoice } from "@/hooks/useFinance";
 
@@ -23,7 +24,7 @@ export function InvoicesTab() {
 
   const handleMarkPaid = async (invoice: Invoice) => {
     const balance = invoice.balance ?? 0;
-    const amount = prompt(`Confirmar pagamento de ${new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(balance)}`);
+    const amount = prompt(`Confirmar pagamento de ${formatCurrency(balance)}`);
     if (!amount) return;
     try {
       await markPaidMutation.mutateAsync(invoice.id);
@@ -31,10 +32,6 @@ export function InvoicesTab() {
     } catch (error) {
       console.error("Error marking invoice as paid:", error);
     }
-  };
-
-  const formatCurrency = (value: number | undefined) => {
-    return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value ?? 0);
   };
 
   const getStatusColor = (status: string) => {

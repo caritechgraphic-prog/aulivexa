@@ -154,7 +154,7 @@ class BillingService
             "invoice_number" => "FAT-" . now()->format("Ymd") . "-" . Str::upper(Str::random(6)),
             "status" => "open",
             "amount" => $amount,
-            "currency" => $subscription->plan->currency ?? "BRL",
+            "currency" => $subscription->plan->currency ?? "MZN",
             "billing_cycle" => $subscription->billing_cycle,
             "period_start" => $subscription->current_period_start,
             "period_end" => $subscription->current_period_end,

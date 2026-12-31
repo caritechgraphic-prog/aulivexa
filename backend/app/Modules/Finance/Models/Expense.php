@@ -15,6 +15,8 @@ class Expense extends Model
 {
     use HasFactory, HasUuids, SoftDeletes, ReleasesUniqueFields, BelongsToTenant;
 
+    protected $attributes = ["currency" => "MZN"];
+
     protected $fillable = [
         "tenant_id",
         "branch_id",

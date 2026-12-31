@@ -68,9 +68,9 @@ class DemoSeeder extends Seeder
 
             $plan = null;
             foreach ([
-                ["Básico", 49.90, 499, 100, 10, 1, false],
-                ["Profissional", 149.90, 1499, 500, 50, 3, true],
-                ["Empresarial", 399.90, 3999, null, null, null, false],
+                ["Básico", 2500, 25000, 100, 10, 1, false],
+                ["Profissional", 5000, 50000, 500, 50, 3, true],
+                ["Empresarial", 12500, 125000, null, null, null, false],
             ] as $order => [$name, $monthly, $yearly, $students, $teachers, $branches, $popular]) {
                 $created = Plan::create([
                     "name" => $name, "slug" => str()->slug($name), "price_monthly" => $monthly, "price_yearly" => $yearly,
