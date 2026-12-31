@@ -1,35 +1,51 @@
+import { Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { SuperAdminRoute } from "@/components/auth/SuperAdminRoute";
-import { AuthProvider } from "@/contexts/AuthContext";
-import { Layout } from "@/layouts/Layout";
-import { AcademicPage } from "@/pages/academic/AcademicPage";
-import { AssessmentsPage } from "@/pages/assessments/AssessmentsPage";
-import { AttendanceDisciplinesPage } from "@/pages/attendance/AttendanceDisciplinesPage";
-import { AttendancesPage } from "@/pages/attendance/AttendancesPage";
-import { LoginPage } from "@/pages/auth/LoginPage";
-import { AccountPage, ForgotPasswordPage, ResetPasswordPage } from "@/pages/auth/PasswordPages";
-import { AnnouncementsPage } from "@/pages/communication/AnnouncementsPage";
-import { MessagesPage } from "@/pages/communication/MessagesPage";
-import { NotificationsPage } from "@/pages/communication/NotificationsPage";
-import { DashboardPage } from "@/pages/DashboardPage";
-import { EnrollmentsPage } from "@/pages/enrollments/EnrollmentsPage";
-import { FinancePage } from "@/pages/finance/FinancePage";
-import { InstitutionFormPage } from "@/pages/institutions/InstitutionFormPage";
-import { InstitutionsPage } from "@/pages/institutions/InstitutionsPage";
-import { StudentsPage } from "@/pages/students/StudentsPage";
-import { InvoicesPage } from "@/pages/subscriptions/InvoicesPage";
-import { ManagePlansPage } from "@/pages/subscriptions/ManagePlansPage";
-import { PlansPage } from "@/pages/subscriptions/PlansPage";
-import { SubscriptionsPage } from "@/pages/subscriptions/SubscriptionsPage";
-import { TeachersPage } from "@/pages/teachers/TeachersPage";
-import { TimetablesPage } from "@/pages/timetables/TimetablesPage";
-import { UsersPage } from "@/pages/users/UsersPage";
+import { PageLoader } from "@/components/PageLoader";
+import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { page } from "@/lib/page";
+
+const Layout = page(() => import("@/layouts/Layout"), "Layout");
+const LandingPage = page(() => import("@/pages/landing/LandingPage"), "LandingPage");
+const AcademicPage = page(() => import("@/pages/academic/AcademicPage"), "AcademicPage");
+const AssessmentsPage = page(() => import("@/pages/assessments/AssessmentsPage"), "AssessmentsPage");
+const AttendanceDisciplinesPage = page(() => import("@/pages/attendance/AttendanceDisciplinesPage"), "AttendanceDisciplinesPage");
+const AttendancesPage = page(() => import("@/pages/attendance/AttendancesPage"), "AttendancesPage");
+const LoginPage = page(() => import("@/pages/auth/LoginPage"), "LoginPage");
+const AccountPage = page(() => import("@/pages/auth/PasswordPages"), "AccountPage");
+const ForgotPasswordPage = page(() => import("@/pages/auth/PasswordPages"), "ForgotPasswordPage");
+const ResetPasswordPage = page(() => import("@/pages/auth/PasswordPages"), "ResetPasswordPage");
+const AnnouncementsPage = page(() => import("@/pages/communication/AnnouncementsPage"), "AnnouncementsPage");
+const MessagesPage = page(() => import("@/pages/communication/MessagesPage"), "MessagesPage");
+const NotificationsPage = page(() => import("@/pages/communication/NotificationsPage"), "NotificationsPage");
+const DashboardPage = page(() => import("@/pages/DashboardPage"), "DashboardPage");
+const EnrollmentsPage = page(() => import("@/pages/enrollments/EnrollmentsPage"), "EnrollmentsPage");
+const FinancePage = page(() => import("@/pages/finance/FinancePage"), "FinancePage");
+const InstitutionFormPage = page(() => import("@/pages/institutions/InstitutionFormPage"), "InstitutionFormPage");
+const InstitutionsPage = page(() => import("@/pages/institutions/InstitutionsPage"), "InstitutionsPage");
+const StudentsPage = page(() => import("@/pages/students/StudentsPage"), "StudentsPage");
+const InvoicesPage = page(() => import("@/pages/subscriptions/InvoicesPage"), "InvoicesPage");
+const ManagePlansPage = page(() => import("@/pages/subscriptions/ManagePlansPage"), "ManagePlansPage");
+const PlansPage = page(() => import("@/pages/subscriptions/PlansPage"), "PlansPage");
+const SubscriptionsPage = page(() => import("@/pages/subscriptions/SubscriptionsPage"), "SubscriptionsPage");
+const TeachersPage = page(() => import("@/pages/teachers/TeachersPage"), "TeachersPage");
+const TimetablesPage = page(() => import("@/pages/timetables/TimetablesPage"), "TimetablesPage");
+const UsersPage = page(() => import("@/pages/users/UsersPage"), "UsersPage");
+
+/** Visitantes veem a apresentação; quem já entrou segue para o painel. */
+function Home() {
+  const { user, isLoading } = useAuth();
+  if (isLoading) return <PageLoader />;
+  return user ? <Navigate to="/dashboard" replace /> : <LandingPage />;
+}
 
 function App() {
   return (
     <AuthProvider>
+      <Suspense fallback={<PageLoader />}>
       <Routes>
+        <Route path="/" element={<Home />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
@@ -37,7 +53,6 @@ function App() {
 
         <Route element={<ProtectedRoute />}>
           <Route element={<Layout />}>
-            <Route path="/" element={<Navigate to="/dashboard" replace />} />
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/account" element={<AccountPage />} />
             <Route path="/students" element={<StudentsPage />} />
@@ -68,6 +83,7 @@ function App() {
 
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
+      </Suspense>
     </AuthProvider>
   );
 }

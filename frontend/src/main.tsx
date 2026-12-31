@@ -15,6 +15,16 @@ const queryClient = new QueryClient({
   },
 });
 
+// Depois de uma nova publicação, um separador antigo pode pedir ficheiros que já
+// não existem. Recarrega uma vez para obter a versão atual.
+window.addEventListener("vite:preloadError", (event) => {
+  const last = Number(sessionStorage.getItem("reloadedAt") ?? 0);
+  if (Date.now() - last < 30_000) return;
+  sessionStorage.setItem("reloadedAt", String(Date.now()));
+  event.preventDefault();
+  window.location.reload();
+});
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>

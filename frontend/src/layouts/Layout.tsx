@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { Suspense, useState, type FormEvent } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { PageLoader } from "@/components/PageLoader";
 import { useAuth } from "@/contexts/AuthContext";
 import { api } from "@/services/api";
 import { fetchList } from "@/lib/resource";
@@ -169,7 +170,7 @@ export function Layout() {
           ) : moduleOff ? (
             <p className="text-gray-600">Este módulo não está ativo na sua instituição.</p>
           ) : (
-            <Outlet key={tenantId ?? "platform"} />
+            <Suspense fallback={<PageLoader />}><Outlet key={tenantId ?? "platform"} /></Suspense>
           )}
         </main>
       </div>
