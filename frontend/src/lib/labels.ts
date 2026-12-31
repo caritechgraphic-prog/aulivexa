@@ -57,6 +57,7 @@ export const MODULES: Record<string, string> = {
   academic: "Estrutura académica", students: "Alunos", teachers: "Professores", enrollments: "Matrículas",
   finance: "Financeiro", assessments: "Avaliações e notas", attendance: "Presenças e disciplina",
   timetables: "Horários", communication: "Mensagens e comunicados",
+  courses: "Cursos online",
 };
 
 export const STAFF_ROLES = {

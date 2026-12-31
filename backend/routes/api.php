@@ -10,6 +10,8 @@ use App\Modules\Communication\Http\Controllers\AnnouncementController;
 use App\Modules\Communication\Http\Controllers\MessageController;
 use App\Modules\Communication\Http\Controllers\NotificationController;
 use App\Modules\Core\Http\Controllers\DashboardController;
+use App\Modules\Courses\Http\Controllers\CourseController;
+use App\Modules\Courses\Http\Controllers\LessonController;
 use App\Modules\Enrollments\Http\Controllers\EnrollmentController;
 use App\Modules\Finance\Http\Controllers\FinanceController;
 use App\Modules\Core\Http\Controllers\ContactController;
@@ -146,6 +148,22 @@ Route::prefix("v1")->group(function () use ($crud) {
             Route::get("grades", [GradeController::class, "index"])->middleware("module:assessments");
             Route::post("grades", [GradeController::class, "store"])->middleware("module:assessments,grade");
             Route::post("grades/bulk", [GradeController::class, "bulk"])->middleware("module:assessments,grade");
+
+            // Cursos online
+            Route::get("courses/{id}/progress", [CourseController::class, "progress"])->middleware("module:courses,edit");
+            Route::apiResource("courses", CourseController::class)->middleware("module:courses");
+            Route::controller(LessonController::class)->prefix("courses/{courseId}/lessons")->group(function () {
+                Route::middleware("module:courses,edit")->group(function () {
+                    Route::post("/", "store");
+                    Route::put("/order", "reorder");
+                    Route::put("/{id}", "update");
+                    Route::delete("/{id}", "destroy");
+                });
+                Route::middleware("module:courses,view")->group(function () {
+                    Route::post("/{id}/complete", "complete");
+                    Route::post("/{id}/attempts", "attempt");
+                });
+            });
 
             // Finanças
             Route::controller(FinanceController::class)->group(function () {

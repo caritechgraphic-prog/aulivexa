@@ -148,6 +148,15 @@
                  'dependencies' => ['core', 'institutions'],
                  'sort_order' => 15,
              ],
+             [
+                 'name' => 'courses',
+                 'display_name' => 'Online Courses',
+                 'description' => 'Online courses with lessons, quizzes and student progress',
+                 'is_core' => false,
+                 'is_active' => true,
+                 'dependencies' => ['core', 'academic', 'students'],
+                 'sort_order' => 16,
+             ],
          ];
  
          foreach ($modules as $moduleData) {

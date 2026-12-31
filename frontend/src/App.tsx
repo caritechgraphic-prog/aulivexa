@@ -19,6 +19,8 @@ const ResetPasswordPage = page(() => import("@/pages/auth/PasswordPages"), "Rese
 const AnnouncementsPage = page(() => import("@/pages/communication/AnnouncementsPage"), "AnnouncementsPage");
 const MessagesPage = page(() => import("@/pages/communication/MessagesPage"), "MessagesPage");
 const NotificationsPage = page(() => import("@/pages/communication/NotificationsPage"), "NotificationsPage");
+const CoursePage = page(() => import("@/pages/courses/CoursePage"), "CoursePage");
+const CoursesPage = page(() => import("@/pages/courses/CoursesPage"), "CoursesPage");
 const DashboardPage = page(() => import("@/pages/DashboardPage"), "DashboardPage");
 const EnrollmentsPage = page(() => import("@/pages/enrollments/EnrollmentsPage"), "EnrollmentsPage");
 const FinancePage = page(() => import("@/pages/finance/FinancePage"), "FinancePage");
@@ -63,6 +65,8 @@ function App() {
             <Route path="/teachers" element={<TeachersPage />} />
             <Route path="/academic" element={<AcademicPage />} />
             <Route path="/assessments" element={<AssessmentsPage />} />
+            <Route path="/courses" element={<CoursesPage />} />
+            <Route path="/courses/:id" element={<CoursePage />} />
             <Route path="/finance" element={<FinancePage />} />
             <Route path="/attendances" element={<AttendancesPage />} />
             <Route path="/attendance-disciplines" element={<AttendanceDisciplinesPage />} />

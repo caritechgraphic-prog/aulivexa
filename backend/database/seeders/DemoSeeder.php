@@ -14,6 +14,7 @@ use App\Modules\Core\Models\AcademicYear;
 use App\Modules\Core\Models\Branch;
 use App\Modules\Core\Models\Tenant;
 use App\Modules\Core\Support\TenantContext;
+use App\Modules\Courses\Models\Course;
 use App\Modules\Enrollments\Services\EnrollmentService;
 use App\Modules\Finance\Models\ExpenseCategory;
 use App\Modules\Finance\Models\Fee;
@@ -151,6 +152,8 @@ class DemoSeeder extends Seeder
             ]);
         }
 
+        $this->course($teachers[0], $group);
+
         foreach (["Ana Silva", "Bruno Costa", "Carla Dias", "Daniel Reis", "Eva Moura"] as $i => $name) {
             $number = $i + 1;
             $user = $account($name, "aluno{$number}", "student");
@@ -181,5 +184,29 @@ class DemoSeeder extends Seeder
             "author_id" => $admin->id, "title" => "Bem-vindos à Escola Demo", "content" => "Este é um comunicado de exemplo.",
             "type" => "general", "priority" => "normal", "target_audience" => "all", "published_at" => now(),
         ]);
+    }
+
+    private function course(User $teacher, ClassGroup $group): void
+    {
+        $course = Course::create([
+            "instructor_id" => $teacher->id, "subject_id" => Subject::where("slug", "matematica")->value("id"),
+            "title" => "Frações sem medo", "description" => "O que são frações, como compará-las e como somá-las.",
+            "is_published" => true, "published_at" => now(),
+        ]);
+        $course->classGroups()->attach($group->id);
+
+        foreach ([
+            ["title" => "O que é uma fração", "topic" => "Conceitos", "duration_minutes" => 10,
+                "content" => "Uma fração representa partes iguais de um todo.\n\nEm 3/4, o denominador (4) diz em quantas partes o todo foi dividido e o numerador (3) diz quantas partes temos."],
+            ["title" => "Somar com o mesmo denominador", "topic" => "Operações", "duration_minutes" => 10,
+                "content" => "Quando o denominador é igual, soma-se só o numerador.\n\nExemplo: 1/5 + 2/5 = 3/5."],
+            ["title" => "Verifique o que aprendeu", "topic" => "Operações", "type" => "quiz", "pass_score" => 50, "max_attempts" => 3,
+                "questions" => [
+                    ["text" => "Em 3/4, qual é o denominador?", "options" => ["3", "4", "7"], "correct" => 1],
+                    ["text" => "Quanto é 1/5 + 2/5?", "options" => ["3/10", "3/5", "2/25"], "correct" => 1],
+                ]],
+        ] as $index => $lesson) {
+            $course->lessons()->create([...$lesson, "position" => $index + 1]);
+        }
     }
 }

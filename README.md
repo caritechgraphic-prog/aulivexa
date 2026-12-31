@@ -50,6 +50,7 @@ AULIVEXA/
 ¦   ¦   ¦   +-- Attendance/
 ¦   ¦   ¦   +-- Timetables/
 ¦   ¦   ¦   +-- Communication/
+¦   ¦   ¦   +-- Courses/
 ¦   ¦   ¦   +-- Reports/
 ¦   ¦   ¦   +-- Subscriptions/
 ¦   ¦   +-- Models/
@@ -222,6 +223,7 @@ npm run test
 - [API](docs/API.md)
 - [Segurança](docs/SECURITY.md)
 - [Testes](docs/TESTING.md)
+- [Cursos online](docs/COURSES.md)
 - [Roadmap](docs/ROADMAP.md)
 
 ## Licença

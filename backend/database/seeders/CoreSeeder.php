@@ -184,6 +184,13 @@
              ['name' => 'subscriptions.edit', 'description' => 'Edit subscriptions', 'module' => 'subscriptions'],
              ['name' => 'subscriptions.manage', 'description' => 'Manage subscriptions', 'module' => 'subscriptions'],
  
+             // Online course permissions
+             ['name' => 'courses.view', 'description' => 'View online courses', 'module' => 'courses'],
+             ['name' => 'courses.create', 'description' => 'Create online courses', 'module' => 'courses'],
+             ['name' => 'courses.edit', 'description' => 'Edit online courses', 'module' => 'courses'],
+             ['name' => 'courses.delete', 'description' => 'Delete online courses', 'module' => 'courses'],
+             ['name' => 'courses.manage', 'description' => 'Manage every online course', 'module' => 'courses'],
+ 
              // Report permissions
              ['name' => 'reports.view', 'description' => 'View reports', 'module' => 'reports'],
              ['name' => 'reports.create', 'description' => 'Create reports', 'module' => 'reports'],
@@ -203,6 +210,7 @@
  
          // Assign permissions to admin role (institution level)
          $adminPermissions = Permission::whereIn('name', [
+             'courses.view', 'courses.create', 'courses.edit', 'courses.delete', 'courses.manage',
              'institutions.view',
              'users.view', 'users.create', 'users.edit', 'users.delete', 'users.assign-roles',
              'roles.view', 'roles.create', 'roles.edit', 'roles.delete', 'roles.assign-permissions',
@@ -221,6 +229,7 @@
  
          // Assign permissions to director
          $directorPermissions = Permission::whereIn('name', [
+             'courses.view', 'courses.create', 'courses.edit', 'courses.delete', 'courses.manage',
              'institutions.view',
              'users.view',
              'academic.view', 'academic.create', 'academic.edit', 'academic.manage',
@@ -257,6 +266,7 @@
  
          // Assign permissions to coordinator
          $coordinatorPermissions = Permission::whereIn('name', [
+             'courses.view', 'courses.create', 'courses.edit', 'courses.delete', 'courses.manage',
              'academic.view', 'academic.create', 'academic.edit', 'academic.manage',
              'students.view', 'students.edit', 'students.enroll',
              'teachers.view', 'teachers.assign',
@@ -269,6 +279,7 @@
  
          // Assign permissions to teacher
          $teacherPermissions = Permission::whereIn('name', [
+             'courses.view', 'courses.create', 'courses.edit', 'courses.delete',
              'students.view',
              'assessments.view', 'assessments.create', 'assessments.edit', 'assessments.grade',
              'attendance.view', 'attendance.create', 'attendance.edit',
@@ -279,6 +290,7 @@
  
          // Assign permissions to student
          $studentPermissions = Permission::whereIn('name', [
+             'courses.view',
              'assessments.view',
              'attendance.view',
              'timetables.view',

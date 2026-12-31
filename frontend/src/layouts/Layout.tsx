@@ -30,6 +30,7 @@ const NAV: NavItem[] = [
   { to: "/teachers", icon: "fa-chalkboard-teacher", label: "Professores", permission: "teachers.view" },
   { to: "/academic", icon: "fa-school", label: "Estrutura Académica", permission: "academic.view" },
   { to: "/assessments", icon: "fa-star", label: "Avaliações e Notas", permission: "assessments.view" },
+  { to: "/courses", icon: "fa-laptop", label: "Cursos online", permission: "courses.view" },
   { to: "/attendances", icon: "fa-user-check", label: "Presenças", permission: "attendance.view" },
   { to: "/attendance-disciplines", icon: "fa-gavel", label: "Disciplina", permission: "attendance.view" },
   { to: "/timetables", icon: "fa-calendar-alt", label: "Horários", permission: "timetables.view" },
